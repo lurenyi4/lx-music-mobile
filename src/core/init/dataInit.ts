@@ -9,12 +9,15 @@ import { getDislikeInfo, setDislikeInfo } from '@/core/dislikeList'
 import { unlink } from '@/utils/fs'
 import { TEMP_FILE_PATH } from '@/utils/tools'
 import { initManualVersionPrefs } from '@/core/music/manualVersionStore'
-// import { play, playList } from '../player/player'
+import { initRecommendProfile } from '@/core/recommend/profile'
 
 export default async(appSetting: LX.AppSetting) => {
   void musicSdkInit() // 初始化音乐sdk
   bootLog('User list init...')
-  await initManualVersionPrefs()
+  await Promise.all([
+    initManualVersionPrefs(),
+    initRecommendProfile(),
+  ])
   setUserList(await getUserLists()) // 获取用户列表
   setDislikeInfo(await getDislikeInfo()) // 获取不喜欢列表
   bootLog('User list inited.')

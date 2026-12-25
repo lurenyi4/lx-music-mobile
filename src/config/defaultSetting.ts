@@ -82,6 +82,18 @@ const defaultSetting: LX.AppSetting = {
   'theme.fontShadow': false,
 
   'recommend.ytm.enable': true,
+  'recommend.engine': 'platform',
+  'recommend.providers.wy': true,
+  'recommend.providers.tx': true,
+  'recommend.autoRefill': true,
+  'recommend.radio': false,
+
+  'ai.enable': false,
+  'ai.provider': 'openai-compatible',
+  'ai.baseUrl': '',
+  'ai.apiKey': '',
+  'ai.model': '',
+  'ai.maxConcurrentRequests': 3,
 }
 
 

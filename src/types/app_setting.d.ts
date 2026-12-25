@@ -365,6 +365,18 @@ declare global {
        * 是否启用 YouTube Music 音源与聚合搜索
        */
       'recommend.ytm.enable': boolean
+      'recommend.engine': 'platform' | 'ai' | 'local'
+      'recommend.providers.wy': boolean
+      'recommend.providers.tx': boolean
+      'recommend.autoRefill': boolean
+      'recommend.radio': boolean
+
+      'ai.enable': boolean
+      'ai.provider': 'openai-compatible' | 'anthropic'
+      'ai.baseUrl': string
+      'ai.apiKey': string
+      'ai.model': string
+      'ai.maxConcurrentRequests': number
     }
   }
 }

@@ -79,6 +79,7 @@ export const storageDataPrefix = {
 
   userApi: '@user_api__',
   manualVersionPrefs: '@manual_version_prefs',
+  recommendProfile: '@recommend_profile',
 } as const
 
 // v0.x.x 版本的 data keys
@@ -104,6 +105,7 @@ export const NAV_MENUS = [
   { id: 'nav_songlist', icon: 'album' },
   { id: 'nav_top', icon: 'leaderboard' },
   { id: 'nav_love', icon: 'love' },
+  { id: 'nav_explore', icon: 'play-outline' },
   // { id: 'download', icon: 'download-2' },
   { id: 'nav_setting', icon: 'setting' },
 ] as const

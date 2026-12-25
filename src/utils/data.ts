@@ -633,3 +633,10 @@ export const getManualVersionPrefs = async(): Promise<unknown> => {
 export const saveManualVersionPrefs = async(payload: unknown): Promise<void> => {
   await saveData(storageDataPrefix.manualVersionPrefs, payload)
 }
+
+export const getRecommendProfile = async(): Promise<unknown> => {
+  return getData(storageDataPrefix.recommendProfile)
+}
+export const saveRecommendProfile = async(payload: unknown): Promise<void> => {
+  await saveData(storageDataPrefix.recommendProfile, payload)
+}

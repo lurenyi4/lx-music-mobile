@@ -79,6 +79,18 @@ fs.writeFileSync(tsConfigPath, JSON.stringify({
     path.join(rootDir, 'src/core/catalog/types.ts'),
     path.join(rootDir, 'src/core/catalog/adapter.ts'),
     path.join(rootDir, 'src/store/setting/state.ts'),
+    path.join(rootDir, 'src/config/recommendation.ts'),
+    path.join(rootDir, 'src/config/recommendationConfig.ts'),
+    path.join(rootDir, 'src/core/recommend/json.ts'),
+    path.join(rootDir, 'src/core/recommend/llmValidate.ts'),
+    path.join(rootDir, 'src/core/recommend/llmClient.ts'),
+    path.join(rootDir, 'src/core/recommend/ytmParser.ts'),
+    path.join(rootDir, 'src/core/recommend/songIdentity.ts'),
+    path.join(rootDir, 'src/core/recommend/profile-core.ts'),
+    path.join(rootDir, 'src/core/recommend/similarFusion.ts'),
+    path.join(rootDir, 'src/core/recommend/similarCache.ts'),
+    path.join(rootDir, 'src/core/recommend/session-core.ts'),
+    path.join(rootDir, 'src/core/recommend/aiRerank.ts'),
   ],
 }, null, 2))
 
@@ -519,4 +531,132 @@ test('catalog adapter & domestic SDKs: resolves artist/album targets, paginates,
   assert.ok(wySearchSrc.includes("'/api/search/song/page'"), 'wy/musicSearch.js must preserve ee705e8 endpoint')
   assert.ok(wySearchSrc.includes('item = item.baseInfo'), 'wy/musicSearch.js must preserve ee705e8 item mapping')
   assert.ok(wySearchSrc.includes('artists:'), 'wy/musicSearch.js must include catalog artists field')
+})
+
+test('recommend profile-core & session-core: tracks signals, clamps localBonus, and tracks refill/playtime', () => {
+  const profileCore = require(path.join(outDir, 'core/recommend/profile-core.js'))
+  const sessionCore = require(path.join(outDir, 'core/recommend/session-core.js'))
+
+  let prof = profileCore.createProfileState()
+  for (let i = 0; i < 4; i++) {
+    prof = profileCore.reduceProfileSignal(prof, { kind: 'love', artist: 'Jay Chou', title: `Song ${i}` })
+  }
+  prof = profileCore.reduceProfileSignal(prof, { kind: 'skip', artist: 'Skip Artist', title: 'Bad Track' })
+  assert.equal(prof.loves, 4)
+  assert.equal(prof.skips, 1)
+  assert.equal(profileCore.localBonus(prof, 'Jay Chou'), 10) // clamped at +10
+  assert.equal(profileCore.localBonus(prof, 'Skip Artist'), -3)
+  assert.equal(profileCore.isCompleteListen(180, 200), true)
+  assert.equal(profileCore.isCompleteListen(100, 200), false)
+
+  const hydrated = profileCore.hydrateProfile(JSON.parse(JSON.stringify(prof)))
+  assert.equal(hydrated.loves, 4)
+  assert.equal(profileCore.localBonus(hydrated, 'Jay Chou'), 10)
+
+  // Session-core refill & playtime accumulation (refills when remaining <= threshold)
+  assert.equal(sessionCore.computeRefillNeed(['a', 'b', 'c'], 3), true)
+  assert.equal(sessionCore.computeRefillNeed(['a', 'b', 'c', 'd'], 3), false)
+  let pt = sessionCore.createPlayTimeState()
+  pt = sessionCore.accumulatePlayTime(pt, 'play', 1000)
+  pt = sessionCore.accumulatePlayTime(pt, 'pause', 5500)
+  assert.equal(sessionCore.readPlayedMs(pt, 6000), 4500)
+})
+
+test('similarFusion: fuses wy/tx/ytm candidates via RRF, boosts profile artists, and caps artist repetition', () => {
+  const fusion = require(path.join(outDir, 'core/recommend/similarFusion.js'))
+  const mkSong = (source, id, name, singer) => ({
+    id: `${source}_${id}`,
+    name,
+    singer,
+    source,
+    interval: '03:30',
+    meta: { songId: id, albumName: 'Alb', qualitys: [], _qualitys: {} },
+  })
+
+  const batches = [
+    {
+      provider: 'wy',
+      candidates: [
+        { musicInfo: mkSong('wy', '1', 'Shared Hit', 'Artist A'), rank: 2 },
+        { musicInfo: mkSong('wy', '2', 'Only WY', 'Artist B'), rank: 1 },
+      ],
+    },
+    {
+      provider: 'tx',
+      candidates: [
+        { musicInfo: mkSong('tx', '10', 'Shared Hit', 'Artist A'), rank: 1 },
+        { musicInfo: mkSong('tx', '11', 'Track B2', 'Artist B'), rank: 2 },
+        { musicInfo: mkSong('tx', '12', 'Track B3', 'Artist B'), rank: 3 },
+      ],
+    },
+    {
+      provider: 'ytm',
+      candidates: [
+        { musicInfo: mkSong('ytm', 'v1', 'Shared Hit', 'Artist A'), rank: 1 },
+      ],
+    },
+  ]
+
+  const fused = fusion.fuseSimilarCandidates(batches)
+  // Shared Hit appears in all 3 providers → top RRF score and merged providers
+  assert.equal(fused[0].musicInfo.name, 'Shared Hit')
+  assert.deepEqual(fused[0].sources.map(s => s.provider), ['wy', 'tx', 'ytm'])
+
+  const boosted = fusion.applyProfileAdjustment(fused, artist => artist === 'Artist B' ? 10 : 0)
+  const diversified = fusion.applyArtistDiversity(boosted, 2)
+  const artistBCount = diversified.filter(item => item.musicInfo.singer === 'Artist B').length
+  assert.equal(artistBCount, 2)
+})
+
+test('aiRerank, llmValidate, and ai.apiKey non-leakage across export/import/sync/errors', async() => {
+  const aiRerank = require(path.join(outDir, 'core/recommend/aiRerank.js'))
+  const llmValidate = require(path.join(outDir, 'core/recommend/llmValidate.js'))
+  const llmClient = require(path.join(outDir, 'core/recommend/llmClient.js'))
+
+  // Validate LLM params reject bad keys & URLs
+  assert.throws(() => llmValidate.validateLlmParams({ apiKey: '', model: 'gpt-4o', messages: [{ role: 'user', content: 'hi' }] }))
+  assert.throws(() => llmValidate.validateLlmParams({ apiKey: 'sk-ok', model: 'gpt-4o', baseUrl: 'https://user:pass@api.openai.com/v1', messages: [{ role: 'user', content: 'hi' }] }))
+  assert.equal(llmClient.redactApiKeyFromText('Error with sk-secret-123 inside', 'sk-secret-123'), 'Error with [REDACTED] inside')
+
+  // AI rerank parses markdown-fenced JSON and drops hallucinated IDs
+  const reranked = await aiRerank.rerankCandidatesWithAi({
+    anchor: { name: 'Anchor Song', singer: 'Singer A' },
+    candidates: [
+      { id: 'wy_1', name: 'First', singer: 'S1', source: 'wy', providers: ['wy'] },
+      { id: 'tx_2', name: 'Second', singer: 'S2', source: 'tx', providers: ['tx'] },
+    ],
+    aiConfig: {
+      protocol: 'openai-compatible',
+      baseUrl: 'https://api.openai.com/v1',
+      apiKey: 'sk-test-key',
+      model: 'gpt-4o-mini',
+    },
+    completeFn: async() => ({
+      content: '```json\n{"items":[{"id":"tx_2","reason":"同风格吉他编曲"},{"id":"hallucinated_id","reason":"bad"},{"id":"wy_1","reason":"节奏相近"}]}\n```',
+    }),
+  })
+  assert.deepEqual(reranked, [
+    { id: 'tx_2', reason: '同风格吉他编曲' },
+    { id: 'wy_1', reason: '节奏相近' },
+  ])
+
+  // Verify ai.apiKey never leaks via portableSetting or backup export/import
+  const withSecret = { ...defaultSetting, 'ai.apiKey': 'sk-top-secret-mobile' }
+  assert.equal(portableSetting.stripSensitiveSetting(withSecret)['ai.apiKey'], '')
+  const portable = portableSetting.extractPortableSetting(withSecret)
+  assert.equal('ai.apiKey' in portable, false)
+  const mobileImported = portableSetting.adaptImportedSettingForMobile(withSecret, 'mobile')
+  assert.equal('ai.apiKey' in mobileImported, false)
+
+  // Verify Mobile GitHub Actions CI workflow hygiene
+  const releaseYml = fs.readFileSync(path.join(rootDir, '.github/workflows/release.yml'), 'utf8')
+  assert.ok(releaseYml.includes("tags:\n      - 'v*'"), 'release.yml must trigger on v* tags')
+  assert.ok(releaseYml.includes('workflow_dispatch:'), 'release.yml must allow workflow_dispatch')
+  assert.ok(!releaseYml.includes('branches:\n      - master'), 'release.yml must not run on master push')
+
+  const publishYml = fs.readFileSync(path.join(rootDir, '.github/workflows/publish-version-info.yml'), 'utf8')
+  assert.ok(publishYml.includes("github.repository == 'lyswhut/lx-music-mobile'"), 'publish-version-info.yml must guard upstream repo')
+
+  const ciYml = fs.readFileSync(path.join(rootDir, '.github/workflows/ci.yml'), 'utf8')
+  assert.ok(ciYml.includes('npm run lint') && ciYml.includes('npm test') && ciYml.includes('react-native bundle'), 'ci.yml must run lint, test, and android bundle')
 })

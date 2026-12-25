@@ -1,9 +1,13 @@
 name: Build
 
 on:
+  workflow_dispatch:
   push:
-    branches:
-      - master
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
 
 jobs:
   Android:

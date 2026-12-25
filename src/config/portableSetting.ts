@@ -157,10 +157,12 @@ export const adaptImportedSettingForMobile = (
   const patchRecord = patch as Record<string, any>
 
   if (platform === 'mobile') {
+    const sensitiveSet = new Set<string>(SENSITIVE_SETTING_KEYS)
     for (const [k, val] of Object.entries(sanitized)) {
       const key = k as keyof LX.AppSetting
       if (key === 'version' || key === 'common.isAgreePact') continue
       if (key === 'common.apiSource' || key === 'common.apiSourceBackups') continue
+      if (sensitiveSet.has(k)) continue
       if (!isValidValueForKey(key, val)) continue
       patchRecord[key] = Array.isArray(val) ? [...val] : val
     }

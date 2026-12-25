@@ -78,6 +78,7 @@ export const storageDataPrefix = {
   dislikeList: '@dislike_list',
 
   userApi: '@user_api__',
+  manualVersionPrefs: '@manual_version_prefs',
 } as const
 
 // v0.x.x 版本的 data keys
@@ -152,3 +153,14 @@ export const DEFAULT_SETTING = {
     // query: {},
   },
 }
+
+export const DOMESTIC_ONLINE_SOURCES = ['kw', 'kg', 'tx', 'wy', 'mg'] as const
+export const isDomesticOnlineSource = (source: unknown): source is (typeof DOMESTIC_ONLINE_SOURCES)[number] => {
+  return typeof source === 'string' && (DOMESTIC_ONLINE_SOURCES as readonly string[]).includes(source)
+}
+
+export const SEED_MATCH_DURATION_TOLERANCE_SEC = 15
+export const YTM_REQUEST_TIMEOUT_MS = 8_000
+export const YTM_AGGREGATE_SEARCH_TIMEOUT_MS = 4_000
+export const YTM_REGION_CACHE_TTL_MS = 10 * 60 * 1000
+

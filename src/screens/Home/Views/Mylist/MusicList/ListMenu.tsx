@@ -4,6 +4,7 @@ import Menu, { type Menus, type MenuType, type Position } from '@/components/com
 import { hasDislike } from '@/core/dislikeList'
 import { existsFile } from '@/utils/fs'
 import { hasMusicUrlByMusic } from '@/utils/data'
+import { getPreferredMusicInfo } from '@/core/music/version'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -41,7 +42,10 @@ const hasEditMetadata = async(musicInfo: LX.Music.MusicInfo) => {
   return existsFile(musicInfo.meta.filePath)
 }
 const hasUrlCache = async(musicInfo: LX.Music.MusicInfo) => {
-  return hasMusicUrlByMusic(musicInfo)
+  const preferred = getPreferredMusicInfo(musicInfo)
+  if (await hasMusicUrlByMusic(musicInfo)) return true
+  if (preferred.id !== musicInfo.id) return hasMusicUrlByMusic(preferred)
+  return false
 }
 export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
   const t = useI18n()
@@ -68,6 +72,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
     let edit_metadata = false
     let has_url_cache = false
     const isLocal = musicInfo.source == 'local'
+    const preferred = getPreferredMusicInfo(musicInfo)
     const menu = [
       { action: 'play', label: t('play') },
       { action: 'playLater', label: t('play_later') },
@@ -77,7 +82,7 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       { action: 'changePosition', label: t('change_position') },
       { action: 'toggleSource', label: t('toggle_source') },
       { action: 'copyName', label: t('copy_name') },
-      { action: 'musicSourceDetail', disabled: isLocal, label: t('music_source_detail') },
+      { action: 'musicSourceDetail', disabled: preferred.source == 'local', label: t('music_source_detail') },
       { action: 'removeCache', disabled: !has_url_cache, label: t('list_remove_cache') },
       // { action: 'musicSearch', label: t('music_search') },
       { action: 'dislike', disabled: hasDislike(musicInfo), label: t('dislike') },

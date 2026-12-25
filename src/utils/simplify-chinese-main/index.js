@@ -10,13 +10,25 @@ import stMap from './chinese'
 //   // tsMap.set(traditional[index], char)
 // })
 // console.log(JSON.stringify(stMap))
-// function simplify(source) {
-//   let result = []
-//   for (const char of source) {
-//     result.push(tsMap.get(char) || char)
-//   }
-//   return result.join('')
-// }
+let tsMap = null
+function getTsMap() {
+  if (tsMap) return tsMap
+  tsMap = new Map()
+  for (const [s, t] of Object.entries(stMap)) {
+    if (!tsMap.has(t)) tsMap.set(t, s)
+  }
+  return tsMap
+}
+
+function simplify(source) {
+  if (!source) return ''
+  const map = getTsMap()
+  let result = []
+  for (const char of source) {
+    result.push(map.get(char) || char)
+  }
+  return result.join('')
+}
 
 function tranditionalize(source) {
   let result = []
@@ -26,10 +38,7 @@ function tranditionalize(source) {
   return result.join('')
 }
 
-// module.exports = {
-//   // simplify,
-//   tranditionalize,
-// }
 export {
+  simplify,
   tranditionalize,
 }

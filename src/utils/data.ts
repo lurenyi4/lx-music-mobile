@@ -551,17 +551,27 @@ const matchInfo = (scriptInfo: string) => {
 
   return infos as Record<keyof typeof INFO_NAMES, string>
 }
-export const addUserApi = async(script: string): Promise<LX.UserApi.UserApiInfo> => {
+export const addUserApi = async(script: string, options?: { allowShowUpdateAlert?: boolean, id?: string }): Promise<LX.UserApi.UserApiInfo> => {
   const result = /^\/\*[\S|\s]+?\*\//.exec(script)
   if (!result) throw new Error(global.i18n.t('user_api_add_failed_tip'))
+
+  if (!userApis.length) await getUserApiList()
+  for (const api of userApis) {
+    const existingScript = await getUserApiScript(api.id)
+    if (existingScript === script) {
+      throw new Error(`导入失败，脚本内容与已有的源「${api.name}」相同`)
+    }
+  }
 
   let scriptInfo = matchInfo(result[0])
 
   scriptInfo.name ||= `user_api_${new Date().toLocaleString()}`
   const apiInfo: LX.UserApi.UserApiInfo = {
-    id: `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}`,
+    id: options?.id && !userApis.some(a => a.id === options.id)
+      ? options.id
+      : `user_api_${Math.random().toString().substring(2, 5)}_${Date.now()}`,
     ...scriptInfo,
-    allowShowUpdateAlert: true,
+    allowShowUpdateAlert: options?.allowShowUpdateAlert ?? true,
   }
   userApis.push(apiInfo)
   await saveDataMultiple([
@@ -570,14 +580,40 @@ export const addUserApi = async(script: string): Promise<LX.UserApi.UserApiInfo>
   ])
   return apiInfo
 }
+export const getUserApisWithScripts = async(): Promise<Array<LX.UserApi.UserApiInfo & { script: string }>> => {
+  const list = await getUserApiList()
+  return Promise.all(list.map(async info => ({
+    ...info,
+    script: await getUserApiScript(info.id),
+  })))
+}
+export const overwriteUserApis = async(items: Array<LX.UserApi.UserApiInfo & { script: string }>): Promise<LX.UserApi.UserApiInfo[]> => {
+  const oldList = await getUserApiList()
+  const newIds = new Set(items.map(i => i.id))
+  const removedKeys = oldList
+    .filter(old => !newIds.has(old.id))
+    .map(old => `${userApiPrefix}${old.id}`)
+  const nextInfos: LX.UserApi.UserApiInfo[] = items.map(({ script: _script, ...info }) => ({
+    ...info,
+    allowShowUpdateAlert: info.allowShowUpdateAlert ?? true,
+  }))
+  userApis = nextInfos
+  const entries: Array<[string, any]> = [[userApiPrefix, nextInfos]]
+  for (const item of items) {
+    entries.push([`${userApiPrefix}${item.id}`, item.script])
+  }
+  await saveDataMultiple(entries)
+  if (removedKeys.length) await removeDataMultiple(removedKeys)
+  return [...userApis]
+}
 export const removeUserApi = async(ids: string[]) => {
   if (!userApis) return []
   const _ids: string[] = []
+  const idSet = new Set(ids)
   for (let index = userApis.length - 1; index > -1; index--) {
-    if (ids.includes(userApis[index].id)) {
+    if (idSet.has(userApis[index].id)) {
       _ids.push(`${userApiPrefix}${userApis[index].id}`)
       userApis.splice(index, 1)
-      ids.splice(index, 1)
     }
   }
   await saveData(userApiPrefix, userApis)
@@ -589,4 +625,11 @@ export const setUserApiAllowShowUpdateAlert = async(id: string, enable: boolean)
   if (!targetApi) return
   targetApi.allowShowUpdateAlert = enable
   await saveData(userApiPrefix, userApis)
+}
+
+export const getManualVersionPrefs = async(): Promise<unknown> => {
+  return getData(storageDataPrefix.manualVersionPrefs)
+}
+export const saveManualVersionPrefs = async(payload: unknown): Promise<void> => {
+  await saveData(storageDataPrefix.manualVersionPrefs, payload)
 }

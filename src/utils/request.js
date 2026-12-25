@@ -120,14 +120,18 @@ const handleRequestData = async(url, {
       options.body = formBody.join('&')
       delete options.form
     } else if (options.formData) {
-      headers['Content-Type'] = 'multipart/form-data'
-      const formBody = []
-      for (let [key, value] of Object.entries(options.form)) {
-        let encodedKey = encodeURIComponent(key)
-        let encodedValue = encodeURIComponent(value)
-        formBody.push(`${encodedKey}=${encodedValue}`)
+      if (typeof FormData !== 'undefined' && options.formData instanceof FormData) {
+        options.body = options.formData
+      } else if (typeof options.formData === 'object' && options.formData !== null) {
+        const formData = new FormData()
+        for (let [key, value] of Object.entries(options.formData)) {
+          formData.append(key, value)
+        }
+        options.body = formData
+      } else {
+        headers['Content-Type'] = 'multipart/form-data'
+        options.body = options.formData
       }
-      options.body = options.formData
       delete options.formData
     } else {
       headers['Content-Type'] = 'application/json'

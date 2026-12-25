@@ -3,6 +3,7 @@ import { getNextPlayMusicInfo, resetRandomNextMusicInfo } from '@/core/player/pl
 import { checkUrl } from '@/utils/request'
 import playerState from '@/store/player/state'
 import { isCached } from '@/plugins/player/utils'
+import { getPreferredMusicInfo } from '@/core/music/version'
 
 
 const preloadMusicInfo = {
@@ -22,12 +23,13 @@ const preloadNextMusicUrl = async(curTime: number) => {
   const info = await getNextPlayMusicInfo()
   if (info) {
     preloadMusicInfo.info = info
-    const url = await getMusicUrl({ musicInfo: info.musicInfo }).catch(() => '')
+    const targetMusicInfo = getPreferredMusicInfo(info.musicInfo)
+    const url = await getMusicUrl({ musicInfo: targetMusicInfo }).catch(() => '')
     if (url) {
       console.log('preload url', url)
       const [cached, available] = await Promise.all([isCached(url), checkUrl(url).then(() => true).catch(() => false)])
       if (!cached && !available) {
-        const url = await getMusicUrl({ musicInfo: info.musicInfo, isRefresh: true }).catch(() => '')
+        const url = await getMusicUrl({ musicInfo: targetMusicInfo, isRefresh: true }).catch(() => '')
         console.log('preload url refresh', url)
       }
     }

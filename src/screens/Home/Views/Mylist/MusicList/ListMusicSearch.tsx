@@ -10,6 +10,7 @@ import { View } from 'react-native'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { getListMusics } from '@/core/list'
 import listState from '@/store/list/state'
+import { getPreferredMusicInfo, useManualVersionRev } from '@/core/music/version'
 
 type SearchTipListProps = _SearchTipListProps<LX.Music.MusicInfo>
 interface ListMusicSearchProps {
@@ -34,6 +35,7 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
   const currentListIdRef = useRef('')
   const currentKeywordRef = useRef('')
   const theme = useTheme()
+  useManualVersionRev()
 
   const handleShowList = (keyword: string, height: number) => {
     searchTipListRef.current?.setHeight(height)
@@ -94,13 +96,14 @@ export default forwardRef<ListMusicSearchType, ListMusicSearchProps>(({ onScroll
   }, [])
 
   const renderItem = ({ item, index }: { item: LX.Music.MusicInfo, index: number }) => {
+    const preferred = getPreferredMusicInfo(item)
     return (
       <Button style={styles.item} onPress={() => { onScrollToInfo(item) }} key={index}>
         <View style={styles.itemName}>
           <Text numberOfLines={1}>{item.name}</Text>
           <Text style={styles.subName} numberOfLines={1} size={12} color={theme['c-font-label']}>{item.singer} ({item.meta.albumName})</Text>
         </View>
-        <Text style={styles.itemSource} size={12} color={theme['c-font-label']}>{item.source}</Text>
+        <Text style={styles.itemSource} size={12} color={theme['c-font-label']}>{preferred.source}</Text>
       </Button>
     )
   }

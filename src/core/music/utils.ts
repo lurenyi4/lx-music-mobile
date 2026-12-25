@@ -11,6 +11,7 @@ import settingState from '@/store/setting/state'
 import { requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
+import { BUILTIN_YTM_QUALITIES, isYtmStreamUrlExpired } from '@/utils/musicSdk/ytm/streamUtils'
 
 
 const getOtherSourcePromises = new Map()
@@ -218,7 +219,7 @@ type TryQualityType = typeof TRY_QUALITYS_LIST[number]
 export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.MusicInfoOnline): LX.Quality => {
   let type: LX.Quality = '128k'
   if (TRY_QUALITYS_LIST.includes(highQuality as TryQualityType)) {
-    let list = global.lx.qualityList[musicInfo.source]
+    let list = global.lx.qualityList[musicInfo.source] ?? (musicInfo.source === 'ytm' ? BUILTIN_YTM_QUALITIES : undefined)
 
     let t = TRY_QUALITYS_LIST
       .slice(TRY_QUALITYS_LIST.indexOf(highQuality as TryQualityType))
@@ -227,6 +228,31 @@ export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.Musi
     if (t) type = t
   }
   return type
+}
+
+const fetchProviderMusicUrl = async(
+  musicInfo: LX.Music.MusicInfoOnline,
+  quality: LX.Quality,
+  isRefresh: boolean,
+): Promise<{ url: string, type: LX.Quality }> => {
+  if (musicInfo.source === 'ytm') {
+    const ytmOptions = isRefresh ? { verifyOpenRange: true } : undefined
+    let customHandler: any = null
+    if (settingState.setting['common.apiSource'] !== 'ytm_builtin') {
+      try {
+        customHandler = apis('ytm')
+      } catch {}
+    }
+    if (customHandler && typeof customHandler.getMusicUrl === 'function') {
+      try {
+        return await customHandler.getMusicUrl(toOldMusicInfo(musicInfo), quality).promise
+      } catch {
+        return await musicSdk.ytm.getMusicUrl(toOldMusicInfo(musicInfo), quality, ytmOptions).promise
+      }
+    }
+    return await musicSdk.ytm.getMusicUrl(toOldMusicInfo(musicInfo), quality, ytmOptions).promise
+  }
+  return await musicSdk[musicInfo.source].getMusicUrl(toOldMusicInfo(musicInfo), quality).promise
 }
 
 export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggleSource, isRefresh, retryedSource = [] }: {
@@ -241,7 +267,7 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   quality: LX.Quality
   isFromCache: boolean
 }> => {
-  if (!await global.lx.apiInitPromise[0]) throw new Error('source init failed')
+  await global.lx.apiInitPromise[0]
 
   let musicInfo: LX.Music.MusicInfoOnline | null = null
   let itemQuality: LX.Quality | null = null
@@ -260,15 +286,9 @@ export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggl
   if (!musicInfo || !itemQuality) throw new Error(global.i18n.t('toggle_source_failed'))
 
   const cachedUrl = await getStoreMusicUrl(musicInfo, itemQuality)
-  if (cachedUrl && !isRefresh) return { url: cachedUrl, musicInfo, quality: itemQuality, isFromCache: true }
+  if (cachedUrl && !isRefresh && !isYtmStreamUrlExpired(cachedUrl)) return { url: cachedUrl, musicInfo, quality: itemQuality, isFromCache: true }
 
-  let reqPromise
-  try {
-    reqPromise = musicSdk[musicInfo.source].getMusicUrl(toOldMusicInfo(musicInfo), itemQuality).promise
-  } catch (err: any) {
-    reqPromise = Promise.reject(err)
-  }
-  // retryedSource.includes(musicInfo.source)
+  const reqPromise = fetchProviderMusicUrl(musicInfo, itemQuality, isRefresh)
   // eslint-disable-next-line @typescript-eslint/promise-function-async
   return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
     return { musicInfo, url, quality: type, isFromCache: false }
@@ -295,16 +315,12 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   quality: LX.Quality
   isFromCache: boolean
 }> => {
-  if (!await global.lx.apiInitPromise[0]) throw new Error('source init failed')
+  const apiReady = await global.lx.apiInitPromise[0]
+  if (!apiReady && musicInfo.source !== 'ytm') throw new Error('source init failed')
   // console.log(musicInfo.source)
   const targetQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
 
-  let reqPromise
-  try {
-    reqPromise = musicSdk[musicInfo.source].getMusicUrl(toOldMusicInfo(musicInfo), targetQuality).promise
-  } catch (err: any) {
-    reqPromise = Promise.reject(err)
-  }
+  const reqPromise = fetchProviderMusicUrl(musicInfo, targetQuality, isRefresh)
   return reqPromise.then(({ url, type }: { url: string, type: LX.Quality }) => {
     return { musicInfo, url, quality: type, isFromCache: false }
   }).catch(async(err: any) => {

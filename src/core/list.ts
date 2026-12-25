@@ -81,8 +81,8 @@ export const updateListMusicPosition = async(listId: string, position: number, i
 /**
  * 覆盖列表内的歌曲
  */
-export const overwriteListMusics = async(listId: string, musicInfos: LX.Music.MusicInfo[]) => {
-  await global.list_event.list_music_overwrite(listId, musicInfos)
+export const overwriteListMusics = async(listId: string, musicInfos: LX.Music.MusicInfo[], preserveVersionPreference: boolean = false) => {
+  await global.list_event.list_music_overwrite(listId, musicInfos, false, preserveVersionPreference)
 }
 
 /**
@@ -104,18 +104,21 @@ export const overwriteList = async(listInfoFull: LX.List.MyDefaultListInfoFull |
     case LIST_IDS.LOVE:
       break
 
-    default:
+    default: {
       userListInfo = listInfoFull as LX.List.UserListInfo
-      await updateUserList([
-        {
-          name: userListInfo.name,
-          id: userListInfo.id,
-          source: userListInfo.source,
-          sourceListId: userListInfo.sourceListId,
-          locationUpdateTime: userListInfo.locationUpdateTime,
-        },
-      ])
+      const nextInfo: LX.List.UserListInfo = {
+        name: userListInfo.name,
+        id: userListInfo.id,
+        source: userListInfo.source,
+        sourceListId: userListInfo.sourceListId,
+        locationUpdateTime: userListInfo.locationUpdateTime,
+      }
+      if (Object.prototype.hasOwnProperty.call(userListInfo, 'cover')) nextInfo.cover = userListInfo.cover ?? null
+      if (Object.prototype.hasOwnProperty.call(userListInfo, 'desc')) nextInfo.desc = userListInfo.desc ?? null
+      if (Object.prototype.hasOwnProperty.call(userListInfo, 'author')) nextInfo.author = userListInfo.author ?? null
+      await updateUserList([nextInfo])
       break
+    }
   }
   await overwriteListMusics(listInfoFull.id, listInfoFull.list.map(m => fixNewMusicInfoQuality(m)))
 }
@@ -124,13 +127,16 @@ export const overwriteList = async(listInfoFull: LX.List.MyDefaultListInfoFull |
  * @param listInfo
  * @param musics
  */
-export const createList = async({ name, id = `userlist_${Date.now()}`, list = [], source, sourceListId, position = -1 }: {
+export const createList = async({ name, id = `userlist_${Date.now()}`, list = [], source, sourceListId, position = -1, cover = null, desc = null, author = null }: {
   name?: string
   id?: string
   list?: LX.Music.MusicInfo[]
   source?: LX.OnlineSource
   sourceListId?: string
   position?: number
+  cover?: string | null
+  desc?: string | null
+  author?: string | null
 }) => {
   await createUserList(position < 0 ? listState.userList.length : position, [
     {
@@ -139,6 +145,9 @@ export const createList = async({ name, id = `userlist_${Date.now()}`, list = []
       source,
       sourceListId,
       locationUpdateTime: position < 0 ? null : Date.now(),
+      cover: cover ?? null,
+      desc: desc ?? null,
+      author: author ?? null,
     },
   ])
   if (list) await addListMusics(id, list, settingState.setting['list.addMusicLocationType'])

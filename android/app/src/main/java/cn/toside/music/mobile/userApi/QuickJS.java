@@ -12,11 +12,14 @@ import com.facebook.react.bridge.ReactApplicationContext;
 
 import com.whl.quickjs.android.QuickJSLoader;
 import com.whl.quickjs.wrapper.QuickJSContext;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.util.UUID;
+import java.util.zip.Deflater;
+import java.util.zip.Inflater;
 
 public class QuickJS {
   private final Handler eventHandler;
@@ -120,6 +123,49 @@ public class QuickJS {
       } catch (Exception e) {
         Log.e("UserApi [utils]", "utils_rsa_encrypt error: " + e.getMessage());
         return "";
+      }
+    });
+    jsContext.getGlobalObject().setProperty("__lx_native_call__utils_zlib_inflate", args -> {
+      Inflater inflater = new Inflater();
+      try {
+        byte[] input = Base64.decode(((String) args[0]).getBytes(StandardCharsets.UTF_8), Base64.DEFAULT);
+        inflater.setInput(input);
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream(input.length);
+        byte[] buffer = new byte[4096];
+        while (!inflater.finished()) {
+          int count = inflater.inflate(buffer);
+          if (count == 0) {
+            if (inflater.needsInput() || inflater.needsDictionary()) break;
+          }
+          outputStream.write(buffer, 0, count);
+        }
+        return "OK:" + new String(Base64.encode(outputStream.toByteArray(), Base64.NO_WRAP), StandardCharsets.UTF_8);
+      } catch (Exception e) {
+        Log.e("UserApi [utils]", "utils_zlib_inflate error: " + e.getMessage());
+        return "ERR:" + (e.getMessage() != null ? e.getMessage() : "inflate failed");
+      } finally {
+        inflater.end();
+      }
+    });
+    jsContext.getGlobalObject().setProperty("__lx_native_call__utils_zlib_deflate", args -> {
+      Deflater deflater = new Deflater();
+      try {
+        byte[] input = Base64.decode(((String) args[0]).getBytes(StandardCharsets.UTF_8), Base64.DEFAULT);
+        deflater.setInput(input);
+        deflater.finish();
+        ByteArrayOutputStream outputStream = new ByteArrayOutputStream(input.length);
+        byte[] buffer = new byte[4096];
+        while (!deflater.finished()) {
+          int count = deflater.deflate(buffer);
+          if (count == 0) break;
+          outputStream.write(buffer, 0, count);
+        }
+        return "OK:" + new String(Base64.encode(outputStream.toByteArray(), Base64.NO_WRAP), StandardCharsets.UTF_8);
+      } catch (Exception e) {
+        Log.e("UserApi [utils]", "utils_zlib_deflate error: " + e.getMessage());
+        return "ERR:" + (e.getMessage() != null ? e.getMessage() : "deflate failed");
+      } finally {
+        deflater.end();
       }
     });
     jsContext.getGlobalObject().setProperty("__lx_native_call__set_timeout", args -> {

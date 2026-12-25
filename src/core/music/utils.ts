@@ -12,6 +12,8 @@ import { requestMsg } from '@/utils/message'
 import BackgroundTimer from 'react-native-background-timer'
 import { apis } from '@/utils/musicSdk/api-source'
 import { BUILTIN_YTM_QUALITIES, isYtmStreamUrlExpired } from '@/utils/musicSdk/ytm/streamUtils'
+import { buildBackupApiIds, type SourceRotationEnv } from './sourceRotation'
+import { state as userApiState } from '@/store/userApi'
 
 
 const getOtherSourcePromises = new Map()
@@ -216,18 +218,53 @@ export const getOnlineOtherSourcePicByLocal = async(musicInfo: LX.Music.MusicInf
 
 export const TRY_QUALITYS_LIST = ['flac24bit', 'flac', '320k'] as const
 type TryQualityType = typeof TRY_QUALITYS_LIST[number]
-export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.MusicInfoOnline): LX.Quality => {
+const buildMobileRotationEnv = (): SourceRotationEnv => {
+  const primaryApiId = settingState.setting['common.apiSource']
+  const primaryServedProviders = Object.keys(global.lx.qualityList)
+  const backupApiIds = settingState.setting['common.apiSourceBackups']
+  const readyApiIds: string[] = []
+  const servedProviders: Record<string, string[]> = {}
+  for (const [id, st] of Object.entries(userApiState.statusMap)) {
+    if (!st?.status) continue
+    readyApiIds.push(id)
+    servedProviders[id] = Object.keys(userApiState.qualityLists[id] ?? {})
+  }
+  return {
+    primaryApiId,
+    primaryServedProviders,
+    backupApiIds,
+    readyApiIds,
+    servedProviders,
+  }
+}
+
+const getPlayQualityForList = (
+  highQuality: LX.Quality,
+  musicInfo: LX.Music.MusicInfoOnline,
+  supportedQualities?: LX.Quality[],
+): LX.Quality => {
   let type: LX.Quality = '128k'
   if (TRY_QUALITYS_LIST.includes(highQuality as TryQualityType)) {
-    let list = global.lx.qualityList[musicInfo.source] ?? (musicInfo.source === 'ytm' ? BUILTIN_YTM_QUALITIES : undefined)
-
     let t = TRY_QUALITYS_LIST
       .slice(TRY_QUALITYS_LIST.indexOf(highQuality as TryQualityType))
-      .find(q => musicInfo.meta._qualitys[q] && list?.includes(q))
-
+      .find(q => musicInfo.meta._qualitys[q] && supportedQualities?.includes(q))
     if (t) type = t
   }
   return type
+}
+
+export const getPlayQuality = (highQuality: LX.Quality, musicInfo: LX.Music.MusicInfoOnline): LX.Quality => {
+  let list = global.lx.qualityList[musicInfo.source]
+  if (!list) {
+    for (const backupId of settingState.setting['common.apiSourceBackups']) {
+      if (userApiState.statusMap[backupId]?.status && userApiState.qualityLists[backupId]?.[musicInfo.source]) {
+        list = userApiState.qualityLists[backupId]?.[musicInfo.source]
+        break
+      }
+    }
+  }
+  if (!list && musicInfo.source === 'ytm') list = BUILTIN_YTM_QUALITIES
+  return getPlayQualityForList(highQuality, musicInfo, list)
 }
 
 const fetchProviderMusicUrl = async(
@@ -235,6 +272,12 @@ const fetchProviderMusicUrl = async(
   quality: LX.Quality,
   isRefresh: boolean,
 ): Promise<{ url: string, type: LX.Quality }> => {
+  const oldInfo = toOldMusicInfo(musicInfo)
+  const env = buildMobileRotationEnv()
+  const backupIds = buildBackupApiIds(env, musicInfo.source)
+  let lastError: unknown = null
+
+  // 1) Primary source attempt
   if (musicInfo.source === 'ytm') {
     const ytmOptions = isRefresh ? { verifyOpenRange: true } : undefined
     let customHandler: any = null
@@ -245,14 +288,46 @@ const fetchProviderMusicUrl = async(
     }
     if (customHandler && typeof customHandler.getMusicUrl === 'function') {
       try {
-        return await customHandler.getMusicUrl(toOldMusicInfo(musicInfo), quality).promise
-      } catch {
-        return await musicSdk.ytm.getMusicUrl(toOldMusicInfo(musicInfo), quality, ytmOptions).promise
+        return await customHandler.getMusicUrl(oldInfo, quality).promise
+      } catch (err) {
+        lastError = err
       }
     }
-    return await musicSdk.ytm.getMusicUrl(toOldMusicInfo(musicInfo), quality, ytmOptions).promise
+    // 2) Ordered backup custom sources that declare ytm
+    for (const backupId of backupIds) {
+      const handler = userApiState.apisById[backupId]?.ytm
+      if (!handler?.getMusicUrl) continue
+      const backupQuality = getPlayQualityForList(quality, musicInfo, userApiState.qualityLists[backupId]?.ytm)
+      try {
+        return await handler.getMusicUrl(oldInfo, backupQuality).promise
+      } catch (err) {
+        lastError = err
+      }
+    }
+    // 3) Built-in YTM direct stream engine fallback
+    return await musicSdk.ytm.getMusicUrl(oldInfo, quality, ytmOptions).promise
   }
-  return await musicSdk[musicInfo.source].getMusicUrl(toOldMusicInfo(musicInfo), quality).promise
+
+  // Domestic provider: primary source first
+  try {
+    return await musicSdk[musicInfo.source].getMusicUrl(oldInfo, quality).promise
+  } catch (err) {
+    lastError = err
+  }
+
+  // Rotate across ordered ready backup custom APIs serving this provider (ADR-0003)
+  for (const backupId of backupIds) {
+    const handler = userApiState.apisById[backupId]?.[musicInfo.source]
+    if (!handler?.getMusicUrl) continue
+    const backupQuality = getPlayQualityForList(quality, musicInfo, userApiState.qualityLists[backupId]?.[musicInfo.source])
+    try {
+      return await handler.getMusicUrl(oldInfo, backupQuality).promise
+    } catch (err) {
+      lastError = err
+    }
+  }
+
+  throw (lastError instanceof Error ? lastError : new Error(String(lastError ?? 'get music url failed')))
 }
 
 export const getOnlineOtherSourceMusicUrl = async({ musicInfos, quality, onToggleSource, isRefresh, retryedSource = [] }: {
@@ -316,7 +391,7 @@ export const handleGetOnlineMusicUrl = async({ musicInfo, quality, onToggleSourc
   isFromCache: boolean
 }> => {
   const apiReady = await global.lx.apiInitPromise[0]
-  if (!apiReady && musicInfo.source !== 'ytm') throw new Error('source init failed')
+  if (!apiReady && musicInfo.source !== 'ytm' && !assertApiSupport(musicInfo.source)) throw new Error('source init failed')
   // console.log(musicInfo.source)
   const targetQuality = quality ?? getPlayQuality(settingState.setting['player.playQuality'], musicInfo)
 

@@ -10,7 +10,7 @@ export default {
   _requestObj_tags: null,
   _requestObj_list: null,
   limit_list: 30,
-  limit_song: 30,
+  limit_song: 50,
   successCode: '000000',
   cachedDetailInfo: {},
   cachedUrl: {},
@@ -18,13 +18,11 @@ export default {
     {
       name: '推荐',
       id: '15127315',
-      tid: 'recommend',
       // id: '1',
     },
     // {
     //   name: '最新',
     //   id: '15127272',
-    //   tid: 'new',
     //   // id: '2',
     // },
   ],
@@ -36,7 +34,6 @@ export default {
     listDetailLink: /^.+\/playlist\/(\d+)(?:\?.*|&.*$|#.*$|$)/,
   },
   tagsUrl: 'https://app.c.nf.migu.cn/pc/v1.0/template/musiclistplaza-taglist/release',
-  // tagsUrl: 'https://app.c.nf.migu.cn/MIGUM3.0/v1.0/template/musiclistplaza-taglist/release',
   // tagsUrl: 'https://app.c.nf.migu.cn/MIGUM2.0/v1.0/content/indexTagPage.do?needAll=0',
   getSongListUrl(sortId, tagId, page) {
     // if (tagId == null) {
@@ -123,10 +120,10 @@ export default {
         Referer: link,
       },
     })
-    const { url: location, statusCode } = await requestObj_listDetailLink.promise
+    const { headers: { location }, statusCode } = await requestObj_listDetailLink.promise
     // console.log(body, location)
     if (statusCode > 400) return this.getDetailUrl(link, page, ++retryNum)
-    if (location.split('?')[0] != link.split('?')[0]) {
+    if (location) {
       this.cachedUrl[link] = location
       return this.getListDetail(location, page)
     }
@@ -193,7 +190,7 @@ export default {
     //   })
     // })
     // return this._requestObj_list.promise.then(({ body }) => {
-    //   // console.log(body)
+    //   console.log(body)
     //   if (body.retCode !== '100000' || body.retMsg.code !== this.successCode) return this.getList(sortId, tagId, page, ++tryNum)
     //   return {
     //     list: this.filterList(body.retMsg.playlist),
@@ -202,18 +199,6 @@ export default {
     //     limit: this.limit_list,
     //     source: 'mg',
     //   }
-    // })
-    // return this._requestObj_list.promise.then(({ body }) => {
-    //   if (body.retCode !== '100000') return this.getList(sortId, tagId, page, ++tryNum)
-    //   // if (body.code !== '000000') return this.getList(sortId, tagId, page, ++tryNum)
-    //   console.log(body)
-    //   // return {
-    //   //   list: this.filterList(body.data.contentItemList[0].itemList),
-    //   //   total: parseInt(body.retMsg.countSize),
-    //   //   page,
-    //   //   limit: this.limit_list,
-    //   //   source: 'mg',
-    //   // }
     // })
     return this._requestObj_list.promise.then(({ body }) => {
       // console.log(body)
@@ -349,7 +334,7 @@ export default {
   search(text, page, limit = 20) {
     const timeStr = Date.now().toString()
     const signResult = createSignature(timeStr, text)
-    return createHttpFetch(`https://jadeite.migu.cn/music_search/v3/search/searchAll?isCorrect=1&isCopyright=1&searchSwitch=%7B%22song%22%3A0%2C%22album%22%3A0%2C%22singer%22%3A0%2C%22tagSong%22%3A0%2C%22mvSong%22%3A0%2C%22bestShow%22%3A0%2C%22songlist%22%3A1%2C%22lyricSong%22%3A0%7D&pageSize=${limit}&text=${encodeURIComponent(text)}&pageNo=${page}&sort=0&sid=USS`, {
+    const requestObj = createHttpFetch(`https://jadeite.migu.cn/music_search/v3/search/searchAll?isCorrect=1&isCopyright=1&searchSwitch=%7B%22song%22%3A0%2C%22album%22%3A0%2C%22singer%22%3A0%2C%22tagSong%22%3A0%2C%22mvSong%22%3A0%2C%22bestShow%22%3A0%2C%22songlist%22%3A1%2C%22lyricSong%22%3A0%7D&pageSize=${limit}&text=${encodeURIComponent(text)}&pageNo=${page}&sort=0&sid=USS`, {
       headers: {
         uiVersion: 'A_music_3.6.1',
         deviceId: signResult.deviceId,
@@ -358,7 +343,8 @@ export default {
         channel: '0146921',
         'User-Agent': 'Mozilla/5.0 (Linux; U; Android 11.0.0; zh-cn; MI 11 Build/OPR1.170623.032) AppleWebKit/534.30 (KHTML, like Gecko) Version/4.0 Mobile Safari/534.30',
       },
-    }).then(body => {
+    })
+    const promise = requestObj.then(body => {
       if (!body.songListResultData) throw new Error('get song list faild.')
 
       const list = this.filterSongListResult(body.songListResultData.result)
@@ -369,6 +355,8 @@ export default {
         source: 'mg',
       }
     })
+    promise.cancel = () => requestObj.cancel?.()
+    return promise
   },
 }
 

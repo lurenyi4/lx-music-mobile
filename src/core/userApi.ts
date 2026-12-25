@@ -7,7 +7,7 @@ import {
   removeUserApi as removeUserApiFromStore,
   setUserApiAllowShowUpdateAlert as setUserApiAllowShowUpdateAlertFromStore,
 } from '@/utils/data'
-import { destroy, loadScript } from '@/utils/nativeModules/userApi'
+import { destroyAll, destroyById, loadScript, loadScriptById } from '@/utils/nativeModules/userApi'
 import { log as writeLog } from '@/utils/log'
 import { toMD5 } from '@/utils/tools'
 import settingState from '@/store/setting/state'
@@ -112,9 +112,18 @@ export const removeUserApisByHashes = async(hashes: string[], isRemote: boolean 
   return idsToRemove
 }
 
+export const loadUserApiById = async(apiId: string) => {
+  action.setApiRuntimeStatus(apiId, false, 'initing')
+  const target = state.list.find(api => api.id === apiId)
+  if (!target) throw new Error('api not found')
+  const script = await getUserApiScript(target.id)
+  loadScriptById({ ...target, script })
+}
+
 export const setUserApi = async(apiId: string) => {
   global.lx.qualityList = {}
   setUserApiStatus(false, 'initing')
+  action.setApiRuntimeStatus(apiId, false, 'initing')
 
   const target = state.list.find(api => api.id === apiId)
   if (!target) throw new Error('api not found')
@@ -122,13 +131,30 @@ export const setUserApi = async(apiId: string) => {
   loadScript({ ...target, script })
 }
 
+export const destroyUserApiById = (apiId: string) => {
+  destroyById(apiId)
+}
+
 export const destroyUserApi = () => {
-  destroy()
+  destroyAll()
+  action.clearAllApiRuntimes()
 }
 
 
 export const setUserApiStatus: typeof action['setStatus'] = (status, message) => {
   action.setStatus(status, message)
+}
+
+export const setUserApiRuntimeStatus: typeof action['setApiRuntimeStatus'] = (apiId, status, message) => {
+  action.setApiRuntimeStatus(apiId, status, message)
+}
+
+export const setUserApiRuntimeSources: typeof action['setApiRuntimeSources'] = (apiId, qualityList, apis) => {
+  action.setApiRuntimeSources(apiId, qualityList, apis)
+}
+
+export const clearUserApiRuntime: typeof action['clearApiRuntime'] = (apiId) => {
+  action.clearApiRuntime(apiId)
 }
 
 export const setUserApiList: typeof action['setUserApiList'] = (list) => {

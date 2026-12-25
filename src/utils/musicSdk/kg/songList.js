@@ -26,27 +26,22 @@ export default {
   sortList: [
     {
       name: '推荐',
-      tid: 'recommend',
       id: '5',
     },
     {
       name: '最热',
-      tid: 'hot',
       id: '6',
     },
     {
       name: '最新',
-      tid: 'new',
       id: '7',
     },
     {
       name: '热藏',
-      tid: 'hot_collect',
       id: '3',
     },
     {
       name: '飙升',
-      tid: 'rise',
       id: '8',
     },
   ],
@@ -96,10 +91,7 @@ export default {
     if (++retry > 2) throw new Error('failed')
     // console.log(id)
     const params = `specialid=0&need_sort=1&module=CloudMusic&clientver=11409&pagesize=${limit}&global_collection_id=${id}&userid=0&page=${page}&type=1&area_code=1&appid=1005`
-    return httpFetch(`http://pubsongscdn.tx.kugou.com/v2/get_other_list_file?${params}&signature=${signatureParams(params)}`, {
-      cache: 'default',
-    }).promise.then(({ body }) => {
-      // console.log(body)
+    return httpFetch(`http://pubsongscdn.tx.kugou.com/v2/get_other_list_file?${params}&signature=${signatureParams(params)}`).promise.then(({ body }) => {
       if (body.data?.info == null) return this.getSongListDetailByGlobalSpecialId(id, page, limit, retry)
       return body.data.info
     })
@@ -266,7 +258,6 @@ export default {
   async createHttp(url, options, retryNum = 0) {
     if (retryNum > 2) throw new Error('try max num')
     let result
-    options.cache = 'default'
     try {
       result = await httpFetch(url, options).promise
     } catch (err) {
@@ -690,11 +681,10 @@ export default {
         Referer: link,
       },
     })
-    const { url: location, statusCode, body } = await requestObj_listDetailLink.promise
+    const { headers: { location }, statusCode, body } = await requestObj_listDetailLink.promise
     // console.log(body, location)
     if (statusCode > 400) return this.getUserListDetail(link, page, ++retryNum)
-    if (location.split('?')[0] != link.split('?')[0]) {
-      // console.log(location)
+    if (location) {
       if (location.includes('global_collection_id') && location.includes('chain')) {
         return this.getListDetailByGcidChain(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'), location.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'))
       }
@@ -720,9 +710,18 @@ export default {
       }
       if (location.includes('global_collection_id')) return this.getUserListDetail2(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'))
       // console.log('location', location)
-      // return this.getUserListDetail(link, page, ++retryNum)
+      return this.getUserListDetail(location, page, ++retryNum)
     }
-    if (typeof body == 'string') return this.getUserListDetail2(body.replace(/^[\s\S]+?"global_collection_id":"(\w+)"[\s\S]+?$/, '$1'))
+    if (typeof body == 'string') {
+      let global_collection_id = body.match(/"global_collection_id":"(\w+)"/)?.[1]
+      if (!global_collection_id) {
+        let gcid = body.match(/"encode_gic":"(\w+)"/)?.[1]
+        if (!gcid) gcid = body.match(/"encode_src_gid":"(\w+)"/)?.[1]
+        if (gcid) global_collection_id = await this.decodeGcid(gcid)
+      }
+      if (!global_collection_id) throw new Error('get list error')
+      return this.getUserListDetail2(global_collection_id)
+    }
     if (body.errcode !== 0) return this.getUserListDetail(link, page, ++retryNum)
     return this.getUserListDetailByLink(body, link)
   },
@@ -786,6 +785,7 @@ export default {
         albumName: decodeName(item.album_name),
         albumId: item.album_id,
         songmid: item.audio_id,
+        albumAudioId: item.album_audio_id,
         source: 'kg',
         interval: formatPlayTime(item.duration / 1000),
         img: null,
@@ -909,6 +909,7 @@ export default {
         albumName: decodeName(item.album_info.album_name),
         albumId: item.album_info.album_id,
         songmid: item.audio_info.audio_id,
+        albumAudioId: item.audio_info.audio_group_id,
         source: 'kg',
         interval: formatPlayTime(parseInt(item.audio_info.timelength) / 1000),
         img: null,
@@ -987,30 +988,32 @@ export default {
   search(text, page, limit = 20) {
     // http://msearchretry.kugou.com/api/v3/search/special?version=9209&keyword=%E5%91%A8%E6%9D%B0%E4%BC%A6&pagesize=20&filter=0&page=1&sver=2&with_res_tag=0
     // return httpFetch(`http://ioscdn.kugou.com/api/v3/search/special?keyword=${encodeURIComponent(text)}&page=${page}&pagesize=${limit}&showtype=10&plat=2&version=7910&correct=1&sver=5`)
-    return httpFetch(`http://msearchretry.kugou.com/api/v3/search/special?keyword=${encodeURIComponent(text)}&page=${page}&pagesize=${limit}&showtype=10&filter=0&version=7910&sver=2`)
-      .promise.then(({ body }) => {
-        if (body.errcode != 0) throw new Error('filed')
-        // console.log(body.data.info)
-        return {
-          list: body.data.info.map(item => {
-            return {
-              play_count: formatPlayCount(item.playcount),
-              id: 'id_' + item.specialid,
-              author: item.nickname,
-              name: item.specialname,
-              time: dateFormat(item.publishtime, 'Y-M-D'),
-              img: item.imgurl,
-              grade: item.grade,
-              desc: item.intro,
-              total: item.songcount,
-              source: 'kg',
-            }
-          }),
-          limit,
-          total: body.data.total,
-          source: 'kg',
-        }
-      })
+    const requestObj = httpFetch(`http://msearchretry.kugou.com/api/v3/search/special?keyword=${encodeURIComponent(text)}&page=${page}&pagesize=${limit}&showtype=10&filter=0&version=7910&sver=2`)
+    const promise = requestObj.promise.then(({ body }) => {
+      if (body.errcode != 0) throw new Error('filed')
+      // console.log(body.data.info)
+      return {
+        list: body.data.info.map(item => {
+          return {
+            play_count: formatPlayCount(item.playcount),
+            id: 'id_' + item.specialid,
+            author: item.nickname,
+            name: item.specialname,
+            time: dateFormat(item.publishtime, 'Y-M-D'),
+            img: item.imgurl,
+            grade: item.grade,
+            desc: item.intro,
+            total: item.songcount,
+            source: 'kg',
+          }
+        }),
+        limit,
+        total: body.data.total,
+        source: 'kg',
+      }
+    })
+    promise.cancel = () => requestObj.cancelHttp?.()
+    return promise
   },
 }
 

@@ -29,6 +29,7 @@ import { LIST_IDS } from '@/config/constant'
 import { addListMusics, removeListMusics } from '@/core/list'
 import { addDislikeInfo } from '@/core/dislikeList'
 import { getPreferredMusicInfo } from '@/core/music/version'
+import { resetQueueSession } from '@/store/player/queueSession'
 
 // import { checkMusicFileAvailable } from '@renderer/utils/music'
 
@@ -275,6 +276,7 @@ const handlePlay = async() => {
  */
 export const playListById = async(listId: string, id: string) => {
   const prevListId = playerState.playInfo.playerListId
+  resetQueueSession()
   setPlayListId(listId)
   const musicInfo = getList(listId).find(m => m.id == id)
   if (!musicInfo) return
@@ -291,10 +293,19 @@ export const playListById = async(listId: string, id: string) => {
  */
 export const playList = async(listId: string, index: number) => {
   const prevListId = playerState.playInfo.playerListId
+  resetQueueSession()
   setPlayListId(listId)
   setPlayMusicInfo(listId, getList(listId)[index])
   if (settingState.setting['player.isAutoCleanPlayedList'] || prevListId != listId) clearPlayedList()
   clearTempPlayeList()
+  await handlePlay()
+}
+
+/**
+ * 直接跳转到当前编辑队列中的指定曲目，保留已编辑的队列会话
+ */
+export const playQueueMusic = async(entry: LX.Player.PlayMusicInfo) => {
+  setPlayMusicInfo(entry.listId, entry.musicInfo, entry.isTempPlay)
   await handlePlay()
 }
 

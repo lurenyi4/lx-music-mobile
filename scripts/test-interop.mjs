@@ -21,11 +21,24 @@ after(() => {
 // Compile pure TS/JS modules used by interop unit tests into CommonJS in build/test-interop
 const tsConfigPath = path.join(outDir, 'tsconfig.interop-test.json')
 fs.mkdirSync(outDir, { recursive: true })
+const testGlobalsDts = path.join(outDir, 'test-globals.d.ts')
+fs.writeFileSync(testGlobalsDts, `
+declare global {
+  var i18n: { t: (key: string, params?: Record<string, any>) => string }
+  var state_event: {
+    playbackQueueUpdated?: () => void
+    on: (name: string, fn: (...args: any[]) => void) => void
+    off: (name: string, fn: (...args: any[]) => void) => void
+  }
+}
+export {}
+`)
 fs.writeFileSync(tsConfigPath, JSON.stringify({
   compilerOptions: {
     target: 'ES2020',
     module: 'CommonJS',
     moduleResolution: 'Node',
+    strict: true,
     esModuleInterop: true,
     allowJs: true,
     skipLibCheck: true,
@@ -38,9 +51,12 @@ fs.writeFileSync(tsConfigPath, JSON.stringify({
     rootDir: path.join(rootDir, 'src'),
   },
   files: [
+    testGlobalsDts,
     path.join(rootDir, 'src/types/common.d.ts'),
     path.join(rootDir, 'src/types/music.d.ts'),
     path.join(rootDir, 'src/types/list.d.ts'),
+    path.join(rootDir, 'src/types/download_list.d.ts'),
+    path.join(rootDir, 'src/types/player.d.ts'),
     path.join(rootDir, 'src/types/app_setting.d.ts'),
     path.join(rootDir, 'src/types/user_api.d.ts'),
     path.join(rootDir, 'src/types/pako.d.ts'),
@@ -57,6 +73,12 @@ fs.writeFileSync(tsConfigPath, JSON.stringify({
     path.join(rootDir, 'src/utils/musicSdk/ytm/paginationCache.ts'),
     path.join(rootDir, 'src/utils/musicSdk/sameSong.ts'),
     path.join(rootDir, 'src/utils/musicSdk/seedMatch.ts'),
+    path.join(rootDir, 'src/utils/musicSdk/responseError.js'),
+    path.join(rootDir, 'src/core/music/sourceRotation.ts'),
+    path.join(rootDir, 'src/store/player/queueSession.ts'),
+    path.join(rootDir, 'src/core/catalog/types.ts'),
+    path.join(rootDir, 'src/core/catalog/adapter.ts'),
+    path.join(rootDir, 'src/store/setting/state.ts'),
   ],
 }, null, 2))
 
@@ -370,4 +392,131 @@ test('user-api-preload.js: supports ytm source, binary buffers, bytesToBase64, a
   assert.ok(deflated.length > 0)
   const inflated = await sandbox.lx.utils.zlib.inflate(deflated)
   assert.equal(sandbox.lx.utils.buffer.bufToString(inflated, 'utf8'), 'hello lx music mobile')
+})
+
+test('sourceRotation: rotates ready backups in user order, excludes primary and unready scripts', () => {
+  const sourceRotation = require(path.join(outDir, 'core/music/sourceRotation.js'))
+  const env = {
+    primaryApiId: 'user_api_primary',
+    primaryServedProviders: ['kw', 'wy'],
+    backupApiIds: ['user_api_primary', 'user_api_b1', 'user_api_unready', 'user_api_b2', 'user_api_b1'],
+    readyApiIds: ['user_api_primary', 'user_api_b1', 'user_api_b2'],
+    servedProviders: {
+      user_api_primary: ['kw', 'wy'],
+      user_api_b1: ['tx', 'wy'],
+      user_api_b2: ['tx', 'kg'],
+    },
+  }
+
+  assert.deepEqual(sourceRotation.buildBackupApiIds(env, 'tx'), ['user_api_b1', 'user_api_b2'])
+  assert.deepEqual(sourceRotation.buildBackupApiIds(env, 'wy'), ['user_api_b1'])
+  assert.deepEqual(sourceRotation.buildBackupApiIds(env, 'kg'), ['user_api_b2'])
+  assert.equal(sourceRotation.isProviderServable(env, 'tx'), true)
+  assert.equal(sourceRotation.isProviderServable(env, 'mg'), false)
+  assert.equal(sourceRotation.isProviderChanged('kw', 'tx'), true)
+  assert.equal(sourceRotation.isProviderChanged('kw', 'kw'), false)
+})
+
+test('queueSession: maintains playback-only session copy and preserves order across metadata updates', () => {
+  const qs = require(path.join(outDir, 'store/player/queueSession.js'))
+  const songA = { id: 'kw_1', name: 'A', singer: 'S1', source: 'kw', interval: '03:00', meta: { songId: '1', albumName: '' } }
+  const songB = { id: 'kw_2', name: 'B', singer: 'S2', source: 'kw', interval: '03:10', meta: { songId: '2', albumName: '' } }
+  const original = [songA, songB]
+
+  qs.resetQueueSession()
+  assert.strictEqual(qs.getQueueSource('default', original), original)
+
+  // Simulate user reordering playback queue to [songB, songA]
+  qs.queueSession.listId = 'default'
+  qs.queueSession.list = [songB, songA]
+  assert.deepEqual(qs.getQueueSource('default', original).map(s => s.id), ['kw_2', 'kw_1'])
+  // Original playlist untouched
+  assert.deepEqual(original.map(s => s.id), ['kw_1', 'kw_2'])
+
+  // Saved-row metadata update flows into session without disturbing custom order
+  const updatedA = { ...songA, name: 'A (Switched)' }
+  qs.updateQueueSessionMusic('default', updatedA)
+  const sessionList = qs.getQueueSource('default', original)
+  assert.deepEqual(sessionList.map(s => s.id), ['kw_2', 'kw_1'])
+  assert.equal(sessionList[1].name, 'A (Switched)')
+})
+
+test('catalog adapter & domestic SDKs: resolves artist/album targets, paginates, and preserves wy ee705e8 fix', async() => {
+  // Stub global.i18n for adapter tests
+  global.i18n = { t: (key) => key }
+  const { createCatalogAdapter } = require(path.join(outDir, 'core/catalog/adapter.js'))
+  const adapter = createCatalogAdapter({
+    wy: {
+      artist: async(id, page, limit) => ({
+        list: [{
+          name: `Track ${id}-${page}`,
+          singer: 'Artist X',
+          source: 'wy',
+          songmid: `song_${page}`,
+          interval: '03:30',
+          albumName: 'Album Y',
+          albumId: 99,
+          img: '',
+          types: [{ type: '128k', size: '3M' }],
+          _types: { '128k': { size: '3M' } },
+          artists: [{ id: 42, name: 'Artist X' }],
+        }],
+        total: 2,
+        page,
+        limit,
+      }),
+      album: async(id, page, limit) => ({
+        list: [{
+          name: `AlbumTrack ${id}`,
+          singer: 'Artist X',
+          source: 'wy',
+          songmid: 'alb_1',
+          interval: '04:00',
+          albumName: 'Album Y',
+          albumId: 99,
+          img: '',
+          types: [{ type: '128k', size: '4M' }],
+          _types: { '128k': { size: '4M' } },
+        }],
+        total: 1,
+        page,
+        limit,
+      }),
+    },
+  })
+
+  const sampleSong = {
+    id: 'wy_100',
+    name: 'Song 100',
+    singer: 'Artist X',
+    source: 'wy',
+    interval: '03:30',
+    meta: {
+      songId: '100',
+      albumName: 'Album Y',
+      albumId: 99,
+      artists: [{ id: 42, name: 'Artist X' }],
+      qualitys: [],
+      _qualitys: {},
+    },
+  }
+
+  const artistTargets = await adapter.resolve('artist', sampleSong)
+  assert.deepEqual(artistTargets, [{ kind: 'artist', source: 'wy', id: 42, name: 'Artist X' }])
+  const artistPage = await adapter.load(artistTargets[0], 1, 1)
+  assert.equal(artistPage.list.length, 1)
+  assert.equal(artistPage.list[0].id, 'wy_song_1')
+  assert.equal(artistPage.hasMore, true)
+
+  const albumTargets = await adapter.resolve('album', sampleSong)
+  assert.deepEqual(albumTargets, [{ kind: 'album', source: 'wy', id: 99, name: 'Album Y' }])
+  const albumPage = await adapter.load(albumTargets[0], 1, 50)
+  assert.equal(albumPage.list[0].id, 'wy_alb_1')
+  assert.equal(albumPage.hasMore, false)
+
+  // Verify upstream ee705e8 fix is preserved in wy/musicSearch.js alongside desktop artists field
+  const wySearchSrc = fs.readFileSync(path.join(rootDir, 'src/utils/musicSdk/wy/musicSearch.js'), 'utf8')
+  assert.ok(wySearchSrc.includes("'/api/search/song/page'"), 'wy/musicSearch.js must preserve ee705e8 endpoint')
+  assert.ok(wySearchSrc.includes('item = item.baseInfo'), 'wy/musicSearch.js must preserve ee705e8 item mapping')
+  assert.ok(wySearchSrc.includes('artists:'), 'wy/musicSearch.js must include catalog artists field')
 })

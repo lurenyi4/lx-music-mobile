@@ -9,7 +9,7 @@ import { setApiSource } from '@/core/apiSource'
 import { useI18n } from '@/lang'
 import apiSourceInfo from '@/utils/musicSdk/api-source-info'
 import { useSettingValue } from '@/store/setting/hook'
-import { useStatus, useUserApiList } from '@/store/userApi'
+import { useStatus, useUserApiList, useUserApiStatusMap } from '@/store/userApi'
 import Button from '../../components/Button'
 import UserApiEditModal, { type UserApiEditModalType } from './UserApiEditModal'
 import Text from '@/components/common/Text'
@@ -65,30 +65,34 @@ export default memo(() => {
   }, [])
   const userApiListRaw = useUserApiList()
   const apiStatus = useStatus()
+  const statusMap = useUserApiStatusMap()
   const apiSourceSetting = useSettingValue('common.apiSource')
+  const apiSourceBackups = useSettingValue('common.apiSourceBackups')
   const userApiList = useMemo(() => {
-    const getApiStatus = () => {
-      let status
-      if (apiStatus.status) status = t('setting_basic_source_status_success')
-      else if (apiStatus.message == 'initing') status = t('setting_basic_source_status_initing')
-      else status = t('setting_basic_source_status_failed')
-
-      return status
+    const formatStatus = (st?: { status: boolean, message?: string }) => {
+      if (st?.status) return t('setting_basic_source_status_success')
+      if (st?.message == 'initing') return t('setting_basic_source_status_initing')
+      return t('setting_basic_source_status_failed')
     }
     return userApiListRaw.map(api => {
-      const statusLabel = api.id == apiSourceSetting ? `[${getApiStatus()}]` : ''
+      let statusLabel = ''
+      if (api.id == apiSourceSetting) {
+        statusLabel = `[${formatStatus(apiStatus)}]`
+      } else {
+        const backupIndex = apiSourceBackups.indexOf(api.id)
+        if (backupIndex >= 0) {
+          statusLabel = `[${t('user_api_backup_badge', { index: backupIndex + 1 })} · ${formatStatus(statusMap[api.id])}]`
+        }
+      }
       return {
         id: api.id,
         name: api.name,
         label: `${api.name}${statusLabel}`,
         desc: [/^\d/.test(api.version) ? `v${api.version}` : api.version].filter(Boolean).join(', '),
         statusLabel,
-        // status: apiStatus.status,
-        // message: apiStatus.message,
-        // disabled: false,
       }
     })
-  }, [userApiListRaw, apiStatus, apiSourceSetting, t])
+  }, [userApiListRaw, apiStatus, statusMap, apiSourceSetting, apiSourceBackups, t])
 
   const modalRef = useRef<UserApiEditModalType>(null)
   const handleShow = () => {

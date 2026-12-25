@@ -13,7 +13,7 @@ const createGetMusicInfosTask = (hashs) => {
     dfid: '-',
     clienttime: Date.now(),
     key: 'OIlwieks28dk2k092lksi2UIkp',
-    fields: 'album_info,author_name,audio_info,ori_audio_name,base,songname,classification',
+    fields: 'album_info,authors,author_name,audio_info,ori_audio_name,base,songname,classification',
   }
   let list = hashs
   let tasks = []
@@ -81,10 +81,12 @@ export const filterMusicInfoList = (rawList) => {
     }
     list.push({
       singer: decodeName(item.author_name),
+      artists: Array.isArray(item.authors) ? item.authors.map(artist => ({ id: artist.author_id, name: decodeName(artist.author_name) })) : undefined,
       name: decodeName(item.songname),
       albumName: decodeName(item.album_info.album_name),
       albumId: item.album_info.album_id,
       songmid: item.audio_info.audio_id,
+      albumAudioId: item.audio_info.audio_group_id,
       source: 'kg',
       interval: formatPlayTime(parseInt(item.audio_info.timelength) / 1000),
       img: null,

@@ -1,7 +1,7 @@
 import { LIST_IDS } from '@/config/constant'
 import { createList, getListMusics, overwriteList, overwriteListFull, overwriteListMusics } from '@/core/list'
 import { setLanguage, updateSetting } from '@/core/common'
-import { setApiSource } from '@/core/apiSource'
+import { setApiSource, setApiSourceBackups } from '@/core/apiSource'
 import { getLocalUserApiSyncData, importPortableUserApis } from '@/core/userApi'
 import { getManualVersionPrefsSnapshot, mergeManualVersionPrefs } from '@/core/music/manualVersionStore'
 import { applyTheme } from '@/core/theme'
@@ -156,14 +156,17 @@ const applyImportedSettingData = async(
   const keys = Object.keys(patch) as Array<keyof LX.AppSetting>
   if (!keys.length) return
   const nextApiSource = patch['common.apiSource']
+  const nextBackups = patch['common.apiSourceBackups']
   const nextLang = patch['common.langId']
   const themeChanged = 'theme.id' in patch || 'common.isAutoTheme' in patch || 'theme.lightId' in patch || 'theme.darkId' in patch
   const restPatch: Partial<LX.AppSetting> = { ...patch }
   delete restPatch['common.apiSource']
+  delete restPatch['common.apiSourceBackups']
   delete restPatch['common.langId']
   if (Object.keys(restPatch).length) updateSetting(restPatch)
   if (nextLang !== undefined && nextLang != null) setLanguage(nextLang)
   if (nextApiSource !== undefined) setApiSource(nextApiSource)
+  if (nextBackups !== undefined) setApiSourceBackups(nextBackups)
   if (themeChanged) {
     applyTheme(await getTheme())
   }

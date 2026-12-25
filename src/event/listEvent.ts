@@ -21,6 +21,7 @@ import { LIST_IDS } from '@/config/constant'
 import { setActiveList, setUserList } from '@/core/list'
 import listState from '@/store/list/state'
 import { reconcileSyncedManualVersions } from '@/core/music/manualVersionStore'
+import { updateQueueSessionMusic } from '@/store/player/queueSession'
 
 const updateUserList = async(userLists: LX.List.UserListInfo[]) => {
   await saveUserList(userLists)
@@ -198,6 +199,9 @@ export class ListEvent extends Event {
   async list_music_update(musicInfos: LX.List.ListActionMusicUpdate, isRemote: boolean = false) {
     const { changedIds, updated } = await listMusicUpdateInfo(musicInfos, isRemote)
     await checkUpdateList(changedIds)
+    for (const item of updated) {
+      updateQueueSessionMusic(item.id, item.musicInfo)
+    }
     if (isRemote && updated.length) await reconcileSyncedManualVersions(updated.map(item => item.musicInfo))
     if (updated.length) this.emit('list_music_update', updated, isRemote)
   }

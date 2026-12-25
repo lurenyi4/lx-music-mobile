@@ -12,6 +12,7 @@ import { toOldMusicInfo } from './index'
 import { stringMd5 } from 'react-native-quick-md5'
 import { windowSizeTools } from '@/utils/windowSizeTools'
 import settingState from '@/store/setting/state'
+import { state as userApiState } from '@/store/userApi'
 import { getPreferredMusicInfo } from '@/core/music/version'
 
 
@@ -140,9 +141,15 @@ export const toast = (message: string, duration: 'long' | 'short' = 'short', pos
 export const openUrl = async(url: string): Promise<void> => Linking.canOpenURL(url).then(async() => Linking.openURL(url))
 
 export const assertApiSupport = (source: LX.Source): boolean => {
-  return source == 'local' ||
-    global.lx.qualityList[source] != null ||
-    (source == 'ytm' && settingState.setting['recommend.ytm.enable'])
+  if (source == 'local') return true
+  if (global.lx.qualityList[source] != null) return true
+  if (source == 'ytm' && settingState.setting['recommend.ytm.enable']) return true
+  for (const backupId of settingState.setting['common.apiSourceBackups']) {
+    if (userApiState.statusMap[backupId]?.status && userApiState.qualityLists[backupId]?.[source] != null) {
+      return true
+    }
+  }
+  return false
 }
 
 // const handleRemoveDataMultiple = async keys => {

@@ -125,6 +125,10 @@ export class StateEvent extends Event {
   manualVersionPrefsUpdated() {
     this.emit('manualVersionPrefsUpdated')
   }
+
+  playbackQueueUpdated() {
+    this.emit('playbackQueueUpdated')
+  }
 }
 
 

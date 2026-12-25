@@ -1,5 +1,4 @@
-import { setApiSource } from '@/core/apiSource'
-import { updateSetting } from '@/core/common'
+import { setApiSource, setApiSourceBackups } from '@/core/apiSource'
 import {
   getLocalUserApiSyncData as getLocalData,
   importPortableUserApis,
@@ -20,7 +19,7 @@ const applySelection = (remapped: { apiSource?: string, apiSourceBackups: string
     setApiSource(remapped.apiSource, true)
   }
   if (JSON.stringify(remapped.apiSourceBackups) !== JSON.stringify(settingState.setting['common.apiSourceBackups'])) {
-    updateSetting({ 'common.apiSourceBackups': remapped.apiSourceBackups }, true)
+    setApiSourceBackups(remapped.apiSourceBackups, true)
   }
 }
 

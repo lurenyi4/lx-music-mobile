@@ -5,6 +5,7 @@ import { hasDislike } from '@/core/dislikeList'
 import { existsFile } from '@/utils/fs'
 import { hasMusicUrlByMusic } from '@/utils/data'
 import { getPreferredMusicInfo } from '@/core/music/version'
+import { openMusicCatalog } from '@/core/catalog'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfo
@@ -82,6 +83,8 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
       { action: 'changePosition', label: t('change_position') },
       { action: 'toggleSource', label: t('toggle_source') },
       { action: 'copyName', label: t('copy_name') },
+      { action: 'viewArtist', disabled: preferred.source == 'local', label: t('catalog__view_artist') },
+      { action: 'viewAlbum', disabled: preferred.source == 'local' || !preferred.meta.albumName, label: t('catalog__view_album') },
       { action: 'musicSourceDetail', disabled: preferred.source == 'local', label: t('music_source_detail') },
       { action: 'removeCache', disabled: !has_url_cache, label: t('list_remove_cache') },
       // { action: 'musicSearch', label: t('music_search') },
@@ -137,6 +140,12 @@ export default forwardRef<ListMenuType, ListMenuProps>((props, ref) => {
         break
       case 'copyName':
         props.onCopyName(selectInfo)
+        break
+      case 'viewArtist':
+        openMusicCatalog('artist', getPreferredMusicInfo(selectInfo.musicInfo))
+        break
+      case 'viewAlbum':
+        openMusicCatalog('album', getPreferredMusicInfo(selectInfo.musicInfo))
         break
       case 'changePosition':
         props.onChangePosition(selectInfo)

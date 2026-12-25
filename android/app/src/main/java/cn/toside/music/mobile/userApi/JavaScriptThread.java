@@ -17,7 +17,7 @@ public class JavaScriptThread extends HandlerThread {
   private final Bundle scriptInfo;
 
   JavaScriptThread(ReactApplicationContext context, Bundle info) {
-    super("JavaScriptThread");
+    super("JavaScriptThread-" + (info != null && info.getString("id") != null ? info.getString("id") : "default"));
     this.reactContext = context;
     this.scriptInfo = info;
   }
@@ -28,6 +28,13 @@ public class JavaScriptThread extends HandlerThread {
     this.handler = new Handler(getLooper()) {
       @Override
       public void handleMessage(@NonNull Message message) {
+        if (message.what == HandlerWhat.DESTROY) {
+          if (javaScriptExecutor != null) {
+            javaScriptExecutor.destroy();
+            javaScriptExecutor = null;
+          }
+          return;
+        }
         if (javaScriptExecutor == null) {
           javaScriptExecutor = new QuickJS(reactContext, mainHandler);
           Log.d("UserApi [thread]", "javaScript executor created");
@@ -44,14 +51,9 @@ public class JavaScriptThread extends HandlerThread {
           case HandlerWhat.INIT: break;
           case HandlerWhat.ACTION: {
             Object[] data = (Object[]) message.obj;
-            // Log.d("UserApi [handler]", "handler action: " + data[0]);
             javaScriptExecutor.callJS((String) data[0], data[1]);
             return;
           }
-          case HandlerWhat.DESTROY:
-            javaScriptExecutor.destroy();
-            javaScriptExecutor = null;
-            break;
           default:
             Log.w("UserApi [handler]", "Unknown message what: " + message.what);
             break;

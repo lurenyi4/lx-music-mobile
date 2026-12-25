@@ -22,6 +22,7 @@ import java.util.zip.Deflater;
 import java.util.zip.Inflater;
 
 public class QuickJS {
+  private static volatile boolean loaderInited = false;
   private final Handler eventHandler;
   private String key;
   private final ReactApplicationContext reactContext;
@@ -37,7 +38,14 @@ public class QuickJS {
 
   private void init() {
     if (this.isInited) return;
-    QuickJSLoader.init();
+    if (!loaderInited) {
+      synchronized (QuickJS.class) {
+        if (!loaderInited) {
+          QuickJSLoader.init();
+          loaderInited = true;
+        }
+      }
+    }
     this.key = UUID.randomUUID().toString();
     this.isInited = true;
   }
@@ -138,6 +146,9 @@ public class QuickJS {
             if (inflater.needsInput() || inflater.needsDictionary()) break;
           }
           outputStream.write(buffer, 0, count);
+        }
+        if (!inflater.finished()) {
+          return "ERR:incomplete zlib stream";
         }
         return "OK:" + new String(Base64.encode(outputStream.toByteArray(), Base64.NO_WRAP), StandardCharsets.UTF_8);
       } catch (Exception e) {
@@ -260,7 +271,10 @@ public class QuickJS {
   }
 
   public void destroy () {
-    this.jsContext.destroy();
-    this.jsContext = null;
+    this.timeoutHandler.removeCallbacksAndMessages(null);
+    if (this.jsContext != null) {
+      this.jsContext.destroy();
+      this.jsContext = null;
+    }
   }
 }

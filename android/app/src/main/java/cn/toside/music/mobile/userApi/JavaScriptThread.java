@@ -13,6 +13,7 @@ import com.facebook.react.bridge.ReactApplicationContext;
 public class JavaScriptThread extends HandlerThread {
   private Handler handler;
   private QuickJS javaScriptExecutor;
+  private boolean destroyed = false;
   private final ReactApplicationContext reactContext;
   private final Bundle scriptInfo;
 
@@ -29,12 +30,14 @@ public class JavaScriptThread extends HandlerThread {
       @Override
       public void handleMessage(@NonNull Message message) {
         if (message.what == HandlerWhat.DESTROY) {
+          destroyed = true;
           if (javaScriptExecutor != null) {
             javaScriptExecutor.destroy();
             javaScriptExecutor = null;
           }
           return;
         }
+        if (destroyed) return;
         if (javaScriptExecutor == null) {
           javaScriptExecutor = new QuickJS(reactContext, mainHandler);
           Log.d("UserApi [thread]", "javaScript executor created");
@@ -67,6 +70,6 @@ public class JavaScriptThread extends HandlerThread {
   }
 
   public void stopThread() {
-    quit();
+    quitSafely();
   }
 }

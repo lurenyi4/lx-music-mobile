@@ -27,8 +27,7 @@ const applyPortablePatch = async(portable: Partial<PortableSetting>) => {
   delete restPatch['common.langId']
   if (Object.keys(restPatch).length) updateSetting(restPatch, true)
   if (nextLang !== undefined && nextLang != null && nextLang !== settingState.setting['common.langId']) {
-    updateSetting({ 'common.langId': nextLang }, true)
-    setLanguage(nextLang)
+    setLanguage(nextLang, true)
   }
   if (themeChanged) {
     applyTheme(await getTheme())

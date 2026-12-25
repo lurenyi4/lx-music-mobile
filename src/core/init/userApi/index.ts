@@ -1,5 +1,6 @@
 import { type InitParams, onScriptAction, sendActionById, type ResponseParams, type UpdateInfoParams, type RequestParams } from '@/utils/nativeModules/userApi'
 import { log, setUserApiList, setUserApiRuntimeSources, setUserApiRuntimeStatus, setUserApiStatus } from '@/core/userApi'
+import { clearBackupInitTimer } from '@/core/apiSource'
 import settingState from '@/store/setting/state'
 import { type UserApiRuntimeHandler } from '@/store/userApi'
 import BackgroundTimer from 'react-native-background-timer'
@@ -163,6 +164,7 @@ export default async(setting: LX.AppSetting) => {
     const isBackup = settingState.setting['common.apiSourceBackups'].includes(apiId)
     if (!isPrimary && !isBackup) return
 
+    clearBackupInitTimer(apiId)
     setUserApiRuntimeStatus(apiId, status, errorMessage)
     if (isPrimary) setUserApiStatus(status, errorMessage)
 

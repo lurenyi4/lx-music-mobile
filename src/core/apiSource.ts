@@ -17,7 +17,7 @@ let switchSeq = 0
 const loadedCustomApiIds = new Set<string>()
 const backupInitTimers = new Map<string, ReturnType<typeof setTimeout>>()
 
-const clearBackupTimer = (apiId: string) => {
+export const clearBackupInitTimer = (apiId: string) => {
   const t = backupInitTimers.get(apiId)
   if (t != null) {
     clearTimeout(t)
@@ -36,7 +36,7 @@ const syncCustomBackups = (primaryId: string, backups: string[]) => {
 
   for (const loadedId of Array.from(loadedCustomApiIds)) {
     if (desired.has(loadedId)) continue
-    clearBackupTimer(loadedId)
+    clearBackupInitTimer(loadedId)
     destroyUserApiById(loadedId)
     clearUserApiRuntime(loadedId)
     loadedCustomApiIds.delete(loadedId)
@@ -46,16 +46,17 @@ const syncCustomBackups = (primaryId: string, backups: string[]) => {
     if (!desired.has(backupId) || backupId === primaryId) continue
     if (loadedCustomApiIds.has(backupId) && userApiState.statusMap[backupId]?.status) continue
     loadedCustomApiIds.add(backupId)
-    clearBackupTimer(backupId)
+    clearBackupInitTimer(backupId)
     const timer = setTimeout(() => {
       backupInitTimers.delete(backupId)
-      if (!userApiState.statusMap[backupId]?.status) {
+      const st = userApiState.statusMap[backupId]
+      if (!st?.status && st?.message === 'initing') {
         setUserApiRuntimeStatus(backupId, false, 'init timeout')
       }
     }, USER_API_INIT_TIMEOUT_MS)
     backupInitTimers.set(backupId, timer)
     void loadUserApiById(backupId).catch(err => {
-      clearBackupTimer(backupId)
+      clearBackupInitTimer(backupId)
       loadedCustomApiIds.delete(backupId)
       setUserApiRuntimeStatus(backupId, false, err instanceof Error ? err.message : String(err))
     })

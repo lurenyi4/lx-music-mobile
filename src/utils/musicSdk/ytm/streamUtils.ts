@@ -1,3 +1,5 @@
+import { parseHttpUrl } from '@/utils/url'
+
 /**
  * YouTube Music 纯流辅助常量与 URL 过期校验（零 DOM / 零网络 / 零 store 依赖）。
  */
@@ -18,15 +20,11 @@ export const isYtmStreamUrlExpired = (
   bufferSec: number = YTM_STREAM_EXPIRE_BUFFER_SEC,
 ): boolean => {
   if (typeof rawUrl !== 'string' || !rawUrl.trim()) return false
-  let parsed: URL
-  try {
-    parsed = new URL(rawUrl)
-  } catch {
-    return false
-  }
+  const parsed = parseHttpUrl(rawUrl)
+  if (!parsed) return false
   const host = parsed.hostname.toLowerCase()
   if (!/(^|\.)googlevideo\.com$/.test(host)) return false
-  const expireRaw = parsed.searchParams.get('expire')
+  const expireRaw = parsed.getParam('expire')
   if (!expireRaw || !/^\d+$/.test(expireRaw)) return true
   const expireSec = Number(expireRaw)
   if (!Number.isFinite(expireSec) || expireSec <= 0) return true
@@ -35,9 +33,9 @@ export const isYtmStreamUrlExpired = (
 
   // 无 pot 的 IOS/ANDROID 非渐进式音频流（itag 140/251）开放 Range 会触发 GVS 403，
   // 主动视为过期以自愈历史缓存（若极少数曲目经 IOS_VERIFIED 兜底播放，重播会重验而非误复用坏链）。
-  const client = (parsed.searchParams.get('c') ?? '').trim().toUpperCase()
-  const itag = (parsed.searchParams.get('itag') ?? '').trim()
-  const hasPot = Boolean(parsed.searchParams.get('pot')?.trim())
+  const client = (parsed.getParam('c') ?? '').trim().toUpperCase()
+  const itag = (parsed.getParam('itag') ?? '').trim()
+  const hasPot = Boolean(parsed.getParam('pot')?.trim())
   if ((client === 'IOS' || client === 'ANDROID') && !hasPot && itag !== '18' && itag !== '22') {
     return true
   }

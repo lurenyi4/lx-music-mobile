@@ -57,7 +57,7 @@ export default memo(() => {
           style={styles.iconBtn}
           onPress={() => {
             void exploreActions.favorite(item).then(() => {
-              toast(t('list_add_tip_exists'))
+              toast(t('list_edit_action_tip_add_success'))
             })
           }}
         >

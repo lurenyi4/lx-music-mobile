@@ -65,6 +65,7 @@ fs.writeFileSync(tsConfigPath, JSON.stringify({
     path.join(rootDir, 'src/utils/userApi.ts'),
     path.join(rootDir, 'src/utils/userApiPortable.ts'),
     path.join(rootDir, 'src/utils/musicVersion.ts'),
+    path.join(rootDir, 'src/utils/url.ts'),
     path.join(rootDir, 'src/utils/songListUrl.ts'),
     path.join(rootDir, 'src/utils/simplify-chinese-main/chinese.js'),
     path.join(rootDir, 'src/utils/simplify-chinese-main/index.js'),
@@ -659,4 +660,70 @@ test('aiRerank, llmValidate, and ai.apiKey non-leakage across export/import/sync
 
   const ciYml = fs.readFileSync(path.join(rootDir, '.github/workflows/ci.yml'), 'utf8')
   assert.ok(ciYml.includes('npm run lint') && ciYml.includes('npm test') && ciYml.includes('react-native bundle'), 'ci.yml must run lint, test, and android bundle')
+})
+
+test('RN 0.73 URL regression: all URL helpers work when globalThis.URL getters throw not implemented', () => {
+  const OriginalURL = globalThis.URL
+  const llmValidate = require(path.join(outDir, 'core/recommend/llmValidate.js'))
+  const llmClient = require(path.join(outDir, 'core/recommend/llmClient.js'))
+  const urlUtil = require(path.join(outDir, 'utils/url.js'))
+
+  // Simulate React Native 0.73 Libraries/Blob/URL.js throwing getters
+  class ThrowingRNURL {
+    get protocol() { throw new Error('URL.protocol is not implemented') }
+    get hostname() { throw new Error('URL.hostname is not implemented') }
+    get username() { throw new Error('URL.username is not implemented') }
+    get password() { throw new Error('URL.password is not implemented') }
+    get search() { throw new Error('URL.search is not implemented') }
+    get hash() { throw new Error('URL.hash is not implemented') }
+    get searchParams() {
+      return {
+        get() { throw new Error('URLSearchParams.get is not implemented') },
+      }
+    }
+  }
+
+  globalThis.URL = ThrowingRNURL
+  try {
+    const nowMs = 1_700_000_000_000
+    assert.equal(urlUtil.parseHttpUrl('https://api.anthropic.com/v1')?.hostname, 'api.anthropic.com')
+    assert.equal(streamUtils.isYtmStreamUrlExpired(`https://rr1---sn.googlevideo.com/videoplayback?expire=${Math.floor(nowMs / 1000) + 3600}&c=ANDROID&itag=18`, nowMs), false)
+    assert.equal(streamUtils.isYtmStreamUrlExpired(`https://rr1---sn.googlevideo.com/videoplayback?expire=${Math.floor(nowMs / 1000) + 3600}&c=IOS&itag=140`, nowMs), true)
+    assert.deepEqual(songListUrl.parseSongListUrl('https://music.youtube.com/playlist?list=PL1234567890abcdef'), { source: 'ytm', id: 'VLPL1234567890abcdef' })
+    assert.equal(songListUrl.isUnsupportedYtmPlaylistUrl('https://music.youtube.com/playlist?list=RDAMVMabc12345'), true)
+    assert.equal(ytmParser.extractYtmListParam('https://music.youtube.com/playlist?list=PL1234567890abcdef'), 'PL1234567890abcdef')
+    assert.doesNotThrow(() => llmValidate.validateLlmParams({
+      apiKey: 'sk-valid-123',
+      model: 'claude-3-5-sonnet',
+      baseUrl: 'https://api.anthropic.com/v1',
+      messages: [{ role: 'user', content: 'hi' }],
+    }))
+    assert.throws(() => llmValidate.validateLlmParams({
+      apiKey: 'sk-valid-123',
+      model: 'gpt-4o',
+      baseUrl: 'https://user:pass@api.openai.com/v1',
+      messages: [{ role: 'user', content: 'hi' }],
+    }))
+    assert.equal(llmClient.resolveLlmProtocol(undefined, 'https://api.anthropic.com/v1'), 'anthropic')
+    assert.equal(llmClient.resolveLlmProtocol(undefined, 'https://api.openai.com/v1'), 'openai-compatible')
+  } finally {
+    globalThis.URL = OriginalURL
+  }
+})
+
+test('Explore Radio wy/tx simiSong contract: handles Promise<{source,list}> and tx numeric meta.id', () => {
+  // Verify wy/simiSong.js and tx/simiSong.js return Promise resolving { source, list } and tx requires numeric songId
+  const wySimiSrc = fs.readFileSync(path.join(rootDir, 'src/utils/musicSdk/wy/simiSong.js'), 'utf8')
+  const txSimiSrc = fs.readFileSync(path.join(rootDir, 'src/utils/musicSdk/tx/simiSong.js'), 'utf8')
+  const engineSrc = fs.readFileSync(path.join(rootDir, 'src/core/recommend/engine.ts'), 'utf8')
+
+  assert.ok(wySimiSrc.includes("source: 'wy'") && wySimiSrc.includes('list:'), 'wy/simiSong.js returns { source, list }')
+  assert.ok(txSimiSrc.includes("source: 'tx'") && txSimiSrc.includes('list:'), 'tx/simiSong.js returns { source, list }')
+  assert.ok(txSimiSrc.includes("invalid tx songId"), 'tx/simiSong.js requires numeric songId')
+
+  // Verify engine.ts awaits getSimiSong directly (handling Promise<{source,list}>), reads tx meta.id, passes videoId to parseYtmNextRadio, and contextKey to markYtmContextReachable
+  assert.ok(engineSrc.includes("provider === 'tx'") && engineSrc.includes('(music.meta as { id?: string | number }).id'), 'engine.ts extracts numeric meta.id for tx')
+  assert.ok(engineSrc.includes('typeof req.then === \'function\'') && engineSrc.includes('extractSimiSongList(rawRes)'), 'engine.ts awaits direct Promise<{ source, list }> from simiSong')
+  assert.ok(engineSrc.includes('parseYtmNextRadio(body, videoId)'), 'engine.ts passes videoId to parseYtmNextRadio')
+  assert.ok(engineSrc.includes('markYtmContextReachable(getLiveYtmContextKey())'), 'engine.ts passes contextKey to markYtmContextReachable')
 })

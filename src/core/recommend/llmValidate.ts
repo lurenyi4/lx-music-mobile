@@ -3,6 +3,7 @@
  * 校验失败抛出人类可读中文 Error（mainHandle 的异常消息会被 renderer 侧展示为错误文案）。
  */
 import type { RecommendLlmParams } from '@/config/recommendation'
+import { parseHttpUrl } from '@/utils/url'
 
 /** 短字段（apiKey / model / baseUrl）长度上限（防止异常超长输入进入 HTTP 请求）。 */
 export const MAX_FIELD_LENGTH = 4096
@@ -40,18 +41,14 @@ const isValidOptionalBaseUrl = (value: unknown): boolean => {
   const trimmed = value.trim()
   if (!trimmed) return true
   if (trimmed.includes('?') || trimmed.includes('#')) return false
-  try {
-    const parsed = new URL(trimmed)
-    return (
-      (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
-      !parsed.username &&
-      !parsed.password &&
-      !parsed.search &&
-      !parsed.hash
-    )
-  } catch {
-    return false
-  }
+  const parsed = parseHttpUrl(trimmed)
+  if (!parsed) return false
+  return (
+    (parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+    !parsed.hasUserinfo &&
+    !parsed.search &&
+    !parsed.hash
+  )
 }
 
 /** 校验推荐引擎 LLM 调用参数；非法时抛中文 Error。 */

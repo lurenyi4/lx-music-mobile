@@ -7,6 +7,7 @@
 
 import { simplify } from '@/utils/simplify-chinese-main'
 import { formatPlayTime } from '@/utils/common'
+import { parseHttpUrl } from '@/utils/url'
 
 /** YTM 原始曲目元数据。 */
 export interface YtmRawTrack {
@@ -485,15 +486,12 @@ export const isUnsupportedYtmMixId = (raw: string): boolean => {
 export const extractYtmListParam = (input: string): string | null => {
   const value = input.trim()
   if (!value) return null
-  try {
-    const url = new URL(/^https?:\/\//i.test(value) ? value : `https://${value}`)
-    const host = url.hostname.toLowerCase()
-    if (!/(^|\.)(?:youtube\.com|youtu\.be)$/.test(host)) return null
-    const list = url.searchParams.get('list')?.trim() ?? ''
-    return list || null
-  } catch {
-    return null
-  }
+  const url = parseHttpUrl(/^https?:\/\//i.test(value) ? value : `https://${value}`)
+  if (!url) return null
+  const host = url.hostname.toLowerCase()
+  if (!/(^|\.)(?:youtube\.com|youtu\.be)$/.test(host)) return null
+  const list = url.getParam('list')?.trim() ?? ''
+  return list || null
 }
 
 export const normalizeYtmPlaylistId = (raw: string): string | null => {

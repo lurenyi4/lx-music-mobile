@@ -80,8 +80,8 @@ public class UserApiModule extends ReactContextBaseJavaModule {
         jsMainHandler.sendMessage(message);
         Log.e("JavaScriptThread", "Uncaught exception in JavaScriptThread[" + apiId + "]: " + ex.getMessage());
       });
+      thread.getHandler().sendEmptyMessage(HandlerWhat.INIT);
     }
-    thread.getHandler().sendEmptyMessage(HandlerWhat.INIT);
     Log.d("UserApi", "Loaded script [" + apiId + "] on Module Thread id: " + Thread.currentThread().getId());
   }
 
@@ -149,5 +149,11 @@ public class UserApiModule extends ReactContextBaseJavaModule {
   @ReactMethod
   public void destroy() {
     destroyAll();
+  }
+
+  @Override
+  public void invalidate() {
+    destroyAll();
+    super.invalidate();
   }
 }

@@ -60,8 +60,8 @@ export const updateSetting = (setting: Partial<LX.AppSetting>, isRemote: boolean
   }
 }
 
-export const setLanguage = (locale: Parameters<typeof applyLanguage>[0]) => {
-  updateSetting({ 'common.langId': locale })
+export const setLanguage = (locale: Parameters<typeof applyLanguage>[0], isRemote: boolean = false) => {
+  updateSetting({ 'common.langId': locale }, isRemote)
   global.state_event.languageChanged(locale)
   requestAnimationFrame(() => {
     applyLanguage(locale)

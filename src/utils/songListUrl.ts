@@ -6,6 +6,7 @@
  */
 
 import { extractYtmListParam, isUnsupportedYtmMixId, normalizeYtmPlaylistId } from '@/utils/musicSdk/ytm/parser'
+import { parseHttpUrl } from '@/utils/url'
 
 export interface ParsedSongListUrl {
   source: LX.OnlineSource
@@ -79,31 +80,25 @@ export const isUnsupportedYtmPlaylistUrl = (input: string, allowBareId = true): 
   const explicitUrl = value.match(/https?:\/\/[^\s]+/i)?.[0]
   if (explicitUrl) {
     const urlText = extractCleanUrlToken(explicitUrl)
-    try {
-      const url = new URL(urlText)
-      const host = url.hostname.toLowerCase()
-      if (!/(^|\.)(?:youtube\.com|youtu\.be)$/.test(host)) return false
-      const list = url.searchParams.get('list')?.trim() ?? ''
-      if (!list) return true
-      return normalizeYtmPlaylistId(list) == null
-    } catch {
-      return false
-    }
+    const url = parseHttpUrl(urlText)
+    if (!url) return false
+    const host = url.hostname.toLowerCase()
+    if (!/(^|\.)(?:youtube\.com|youtu\.be)$/.test(host)) return false
+    const list = url.getParam('list')?.trim() ?? ''
+    if (!list) return true
+    return normalizeYtmPlaylistId(list) == null
   }
   if (!/\s/.test(value) && value.includes('/')) {
     const urlText = extractCleanUrlToken(value)
-    try {
-      const url = new URL(`https://${urlText}`)
-      const host = url.hostname.toLowerCase()
-      if (/(^|\.)(?:youtube\.com|youtu\.be)$/.test(host)) {
-        const list = url.searchParams.get('list')?.trim() ?? ''
-        if (!list) return true
-        return normalizeYtmPlaylistId(list) == null
-      }
-      return false
-    } catch {
-      return false
+    const url = parseHttpUrl(`https://${urlText}`)
+    if (!url) return false
+    const host = url.hostname.toLowerCase()
+    if (/(^|\.)(?:youtube\.com|youtu\.be)$/.test(host)) {
+      const list = url.getParam('list')?.trim() ?? ''
+      if (!list) return true
+      return normalizeYtmPlaylistId(list) == null
     }
+    return false
   }
   return allowBareId ? isUnsupportedYtmMixId(value) : false
 }
@@ -123,12 +118,8 @@ export const parseSongListUrl = (input: string): ParsedSongListUrl | null => {
   // 分享文字的粘贴内容可能附带说明文字，取其中的第一个链接并去除紧贴其后的非链接说明/标点
   const urlText = extractCleanUrlToken(urlPart)
   if (!urlText) return null
-  let url: URL
-  try {
-    url = new URL(/^https?:\/\//i.test(urlText) ? urlText : `https://${urlText}`)
-  } catch {
-    return null
-  }
+  const url = parseHttpUrl(/^https?:\/\//i.test(urlText) ? urlText : `https://${urlText}`)
+  if (!url) return null
   const hostname = url.hostname.toLowerCase()
   for (const { source, regExp } of sourceHostRegExps) {
     if (!regExp.test(hostname)) continue

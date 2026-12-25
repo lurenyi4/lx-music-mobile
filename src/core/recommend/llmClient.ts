@@ -6,6 +6,7 @@ import type {
 } from '@/config/recommendation'
 import { normalizeLlmConcurrency } from '@/config/recommendationConfig'
 import settingState from '@/store/setting/state'
+import { parseHttpUrl } from '@/utils/url'
 import { validateLlmParams } from './llmValidate'
 
 const LLM_TIMEOUT_MS = 90_000
@@ -28,10 +29,9 @@ export const resolveLlmProtocol = (
   if (protocol === 'anthropic') return 'anthropic'
   if (protocol === 'openai-compatible') return 'openai-compatible'
   if (baseUrl) {
-    try {
-      const host = new URL(baseUrl).hostname.toLowerCase()
-      if (host === 'anthropic.com' || host.endsWith('.anthropic.com')) return 'anthropic'
-    } catch {}
+    const parsed = parseHttpUrl(baseUrl)
+    const host = parsed?.hostname.toLowerCase() ?? ''
+    if (host === 'anthropic.com' || host.endsWith('.anthropic.com')) return 'anthropic'
   }
   return 'openai-compatible'
 }

@@ -15,6 +15,7 @@ import { matchSeed, parseIntervalSec } from '@/utils/musicSdk/seedMatch'
 import { postInnerTube, markYtmContextReachable } from '@/utils/musicSdk/ytm/client'
 import { parseYtmNextRadio, isYtmRegionBlockedError, isYtmRegionBlockedHtml } from '@/utils/musicSdk/ytm/parser'
 import { sharedYtmRegionCache } from '@/utils/musicSdk/ytm/regionCache'
+import { getLiveYtmContextKey } from '@/utils/musicSdk/ytm/runtimeContext'
 import { rerankCandidatesWithAi } from './aiRerank'
 import { getProfileArtistBonus, getRecommendProfileState, initRecommendProfile, recordProfileSignal } from './profile'
 import { SimilarCandidateCache } from './similarCache'
@@ -124,12 +125,34 @@ const findMatchedSong = (
   return matched?.musicInfo ?? null
 }
 
+export const extractDomesticSeedId = (
+  provider: 'wy' | 'tx',
+  music: LX.Music.MusicInfo,
+): string | null => {
+  if (music.source !== provider) return null
+  if (provider === 'tx') {
+    const numId = String((music.meta as { id?: string | number }).id ?? '').trim()
+    return /^\d+$/.test(numId) ? numId : null
+  }
+  const songId = String(music.meta.songId ?? '').trim()
+  return songId || null
+}
+
+export const extractSimiSongList = (res: unknown): any[] => {
+  if (Array.isArray(res)) return res
+  if (res && typeof res === 'object' && Array.isArray((res as { list?: unknown }).list)) {
+    return (res as { list: any[] }).list
+  }
+  return []
+}
+
 const resolveDomesticSeedId = async(
   provider: 'wy' | 'tx',
   anchor: LX.Music.MusicInfo,
 ): Promise<string | null> => {
   if (anchor.source === provider) {
-    return String(anchor.meta.songId ?? '').trim() || null
+    const direct = extractDomesticSeedId(provider, anchor)
+    if (direct) return direct
   }
   const cached = similarCache.getSeed(provider, anchor.id)
   if (cached) return cached
@@ -143,7 +166,7 @@ const resolveDomesticSeedId = async(
     )
     const candidates = (Array.isArray(res?.list) ? res.list : []).map(item => toNewMusicInfo(item) as LX.Music.MusicInfoOnline)
     const matched = findMatchedSong(anchor, candidates, true)
-    const seedId = matched ? String(matched.meta.songId ?? '').trim() : ''
+    const seedId = matched ? extractDomesticSeedId(provider, matched) : null
     if (seedId) {
       similarCache.setSeed(provider, anchor.id, seedId)
       return seedId
@@ -171,11 +194,16 @@ const recallDomesticSimilar = async(
   if (typeof simiApi?.getSimiSong !== 'function') return null
   try {
     const req = simiApi.getSimiSong(seedId)
-    const rawList: any[] = await withTimeout(
-      req.promise as Promise<any[]>,
+    const maybePromise: unknown = req && typeof req.then === 'function'
+      ? req
+      : req?.promise
+    if (typeof (maybePromise as { then?: unknown } | null)?.then !== 'function') return null
+    const rawRes = await withTimeout<unknown>(
+      maybePromise as Promise<unknown>,
       SIMILAR_REQUEST_TIMEOUT_MS,
-      [],
+      null,
     )
+    const rawList = extractSimiSongList(rawRes)
     const candidates: ProviderCandidate[] = []
     rawList.forEach((raw, idx) => {
       try {
@@ -214,7 +242,7 @@ const recallYtmSimilar = async(anchor: LX.Music.MusicInfo): Promise<ProviderBatc
           if (videoId) similarCache.setSeed('ytm', anchor.id, videoId)
         }
       } catch (err) {
-        if (isYtmRegionBlockedError(err)) sharedYtmRegionCache.set('direct', true)
+        if (isYtmRegionBlockedError(err)) sharedYtmRegionCache.set(getLiveYtmContextKey(), true)
         return null
       }
     }
@@ -240,12 +268,12 @@ const recallYtmSimilar = async(anchor: LX.Music.MusicInfo): Promise<ProviderBatc
     const body = await withTimeout<Record<string, any> | null>(req, SIMILAR_REQUEST_TIMEOUT_MS, null)
     if (!body) return null
     if (typeof body === 'string' && isYtmRegionBlockedHtml(body)) {
-      sharedYtmRegionCache.set('direct', true)
+      sharedYtmRegionCache.set(getLiveYtmContextKey(), true)
       return null
     }
-    const page = parseYtmNextRadio(body)
+    const page = parseYtmNextRadio(body, videoId)
     if (!page.tracks.length) return null
-    markYtmContextReachable()
+    markYtmContextReachable(getLiveYtmContextKey())
     const candidates: ProviderCandidate[] = page.tracks.map((track, idx) => ({
       musicInfo: toNewMusicInfo({
         name: track.title,
@@ -265,7 +293,7 @@ const recallYtmSimilar = async(anchor: LX.Music.MusicInfo): Promise<ProviderBatc
       return { provider: 'ytm', candidates }
     }
   } catch (err) {
-    if (isYtmRegionBlockedError(err)) sharedYtmRegionCache.set('direct', true)
+    if (isYtmRegionBlockedError(err)) sharedYtmRegionCache.set(getLiveYtmContextKey(), true)
   }
   return null
 }

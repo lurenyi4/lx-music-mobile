@@ -21,13 +21,15 @@ export interface CatalogListType {
   loadList: (text: string, source: LX.OnlineSource | 'all') => void
 }
 
-const CATALOG_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'ytm']
+const CATALOG_ARTIST_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'ytm']
+const CATALOG_ALBUM_SOURCES: LX.OnlineSource[] = ['kw', 'kg', 'tx', 'wy', 'mg', 'ytm']
 
 const searchOneSource = async(
   kind: CatalogKind,
   source: LX.OnlineSource,
   keyword: string,
 ): Promise<CatalogSearchItem[]> => {
+  if (kind === 'artist' && source === 'mg') return []
   if (source === 'ytm' && !settingState.setting['recommend.ytm.enable']) return []
   const sdk = musicSdk[source] as any
   const moduleApi = kind === 'artist' ? sdk?.singer : sdk?.album
@@ -72,7 +74,9 @@ export default forwardRef<CatalogListType, { kind: CatalogKind }>(({ kind }, ref
       }
       const seq = ++seqRef.current
       setLoading(true)
-      const targets: LX.OnlineSource[] = source === 'all' ? CATALOG_SOURCES : [source]
+      const targets: LX.OnlineSource[] = source === 'all'
+        ? (kind === 'artist' ? CATALOG_ARTIST_SOURCES : CATALOG_ALBUM_SOURCES)
+        : [source]
       void Promise.all(targets.map(async src => searchOneSource(kind, src, keyword)))
         .then(groups => {
           if (seq !== seqRef.current) return

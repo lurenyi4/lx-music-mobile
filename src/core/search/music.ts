@@ -1,6 +1,7 @@
 import searchMusicState, { type Source } from '@/store/search/music/state'
 import searchMusicActions, { type SearchResult } from '@/store/search/music/action'
 import musicSdk from '@/utils/musicSdk'
+import { isYtmAggregateSearchEnabled } from '@/utils/musicSdk/ytm/runtimeContext'
 
 export const setSource: typeof searchMusicActions['setSource'] = (source) => {
   searchMusicActions.setSource(source)
@@ -26,6 +27,7 @@ export const search = async(text: string, page: number, sourceId: Source): Promi
     let task = []
     for (const source of searchMusicState.sources) {
       if (source == 'all') continue
+      if (source == 'ytm' && !isYtmAggregateSearchEnabled()) continue
       task.push(((musicSdk[source]?.musicSearch.search(text, page, searchMusicState.listInfos.all.limit) as Promise<SearchResult>) ?? Promise.reject(new Error('source not found: ' + source))).catch((error: any) => {
         console.log(error)
         return {

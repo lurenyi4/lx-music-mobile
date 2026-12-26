@@ -61,7 +61,7 @@ const setLanguage = (lang: Langs) => {
 }
 
 const createI18n = (_locale: Langs = locale): I18n => {
-  locale = _locale
+  locale = messages[_locale] ? _locale : 'zh_cn'
 
   return i18n = {
     locale,
@@ -70,6 +70,7 @@ const createI18n = (_locale: Langs = locale): I18n => {
     messages,
     message: messages[locale],
     setLanguage(_locale: Langs) {
+      if (!messages[_locale]) return
       this.locale = _locale
       this.message = messages[_locale]
       hookTools.update(_locale)
@@ -81,7 +82,7 @@ const createI18n = (_locale: Langs = locale): I18n => {
       return message
     },
     getMessage(key: keyof Message, val?: TranslateValues): string {
-      let targetMessage = this.message[key] ?? this.messages[this.fallbackLocale][key] ?? ''
+      let targetMessage = this.message?.[key] ?? this.messages[this.fallbackLocale][key] ?? ''
       return val ? this.fillMessage(targetMessage, val) : targetMessage
     },
     t(key: keyof Message, val?: TranslateValues): string {

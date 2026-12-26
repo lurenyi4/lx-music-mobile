@@ -50,6 +50,7 @@ declare namespace LX {
     type ListUpdateInfo = Record<string, {
       updateTime: number
       isAutoUpdate: boolean
+      updateError?: string | null
     }>
 
     type ListSaveType = 'myList' | 'downloadList'

@@ -121,6 +121,14 @@ export class StateEvent extends Event {
   sourceNamesUpdated(names: CommonState['sourceNames']) {
     this.emit('sourceNamesUpdated', names)
   }
+
+  manualVersionPrefsUpdated() {
+    this.emit('manualVersionPrefsUpdated')
+  }
+
+  playbackQueueUpdated() {
+    this.emit('playbackQueueUpdated')
+  }
 }
 
 

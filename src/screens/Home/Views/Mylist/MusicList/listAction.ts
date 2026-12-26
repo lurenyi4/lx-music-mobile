@@ -12,6 +12,8 @@ import { type Metadata } from '@/components/MetadataEditModal'
 import musicSdk from '@/utils/musicSdk'
 import { getListMusicSync } from '@/utils/listManage'
 import { clearMusicUrlByMusic } from '@/utils/data'
+import { getPreferredMusicInfo } from '@/core/music/version'
+import { confirmManualVersion } from '@/core/music/manualVersionStore'
 
 export const handlePlay = (listId: SelectInfo['listId'], index: SelectInfo['index']) => {
   void playList(listId, index)
@@ -113,14 +115,18 @@ export const searchListMusic = (list: LX.Music.MusicInfo[], text: string) => {
 }
 
 export const handleShowMusicSourceDetail = async(minfo: SelectInfo['musicInfo']) => {
-  const url = musicSdk[minfo.source as LX.OnlineSource]?.getMusicDetailPageUrl(toOldMusicInfo(minfo))
+  const preferred = getPreferredMusicInfo(minfo)
+  if (preferred.source === 'local') return
+  const url = musicSdk[preferred.source]?.getMusicDetailPageUrl(toOldMusicInfo(preferred))
   if (!url) return
   void openUrl(url)
 }
 
 export const clearMusicUrl = async(musicInfo: SelectInfo['musicInfo']) => {
   try {
+    const preferred = getPreferredMusicInfo(musicInfo)
     await clearMusicUrlByMusic(musicInfo)
+    if (preferred.id !== musicInfo.id) await clearMusicUrlByMusic(preferred)
   } catch (error) {
     toast(global.i18n.t('list_remove_cache_fail_tip', { msg: (error as Error).message }))
     return
@@ -144,32 +150,24 @@ export const handleDislikeMusic = async(musicInfo: SelectInfo['musicInfo']) => {
   }
 }
 
-export const handleToggleSource = async(listId: string, musicInfo: LX.Music.MusicInfo, toggleMusicInfo: LX.Music.MusicInfoOnline) => {
+export const handleToggleSource = async(listId: string, musicInfo: LX.Music.MusicInfo, toggleMusicInfo: LX.Music.MusicInfo) => {
   const list = getListMusicSync(listId)
-  const oldId = musicInfo.id
-  let oldIdx = list.findIndex(m => m.id == oldId)
-  if (oldIdx < 0) {
-    void addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
+  const original = list.find(m => m.id == musicInfo.id)
+  if (!original) {
+    if (toggleMusicInfo.source !== 'local') {
+      void addListMusics(listId, [toggleMusicInfo], settingState.setting['list.addMusicLocationType'])
+    }
     return true
   }
-  const id = toggleMusicInfo.id
-  const index = list.findIndex(m => m.id == id)
-  const removeIds = [oldId]
-  if (index > -1) {
-    if (!await confirmDialog({
-      message: global.i18n.t('music_toggle__duplicate_tip'),
-      cancelButtonText: global.i18n.t('dialog_cancel'),
-      confirmButtonText: global.i18n.t('dialog_confirm'),
-    })) return false
-    removeIds.push(id)
-  }
-  void removeListMusics(listId, removeIds).then(async() => {
-    await addListMusics(listId, [toggleMusicInfo], 'bottom')
-    if (index != -1 && index < oldIdx) oldIdx--
-    await updateListMusicPosition(listId, oldIdx, [id])
-    if (playerState.playMusicInfo.listId == listId && playerState.playMusicInfo.musicInfo?.id == oldId) {
-      void playListById(listId, toggleMusicInfo.id)
+  // Keep collection item, position, and original id; persist preferred version in-place matching desktop.
+  try {
+    const updated = await confirmManualVersion(listId, original, toggleMusicInfo, updateListMusics)
+    if (playerState.playMusicInfo.listId == listId && playerState.playMusicInfo.musicInfo?.id == original.id) {
+      void playListById(listId, updated.id)
     }
-  })
-  return true
+    return true
+  } catch (err) {
+    console.warn('[handleToggleSource] save manual version failed', err)
+    return false
+  }
 }

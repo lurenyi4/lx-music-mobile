@@ -32,7 +32,7 @@ export default forwardRef<SortTabType, SortTabProps>(({ onSortChange }, ref) => 
   }))
 
   const sorts = useMemo(() => {
-    return sortList.map(s => ({ label: t(`songlist_${s.tid}`), id: s.id }))
+    return sortList.map(s => ({ label: s.tid ? t(`songlist_${s.tid}`) : s.name, id: s.id }))
   }, [sortList, t])
 
   const handleSortChange = (id: string) => {

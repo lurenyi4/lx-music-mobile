@@ -22,6 +22,11 @@ declare global {
       'common.apiSource': string
 
       /**
+       * 备选自定义音源 id 列表（主源失败时按序轮换）
+       */
+      'common.apiSourceBackups': string[]
+
+      /**
        * 音源名称类型，原名、别名
        */
       'common.sourceNameType': 'alias' | 'real'
@@ -355,6 +360,23 @@ declare global {
        * 是否启用同步
        */
       'sync.enable': boolean
+
+      /**
+       * 是否启用 YouTube Music 音源与聚合搜索
+       */
+      'recommend.ytm.enable': boolean
+      'recommend.engine': 'platform' | 'ai' | 'local'
+      'recommend.providers.wy': boolean
+      'recommend.providers.tx': boolean
+      'recommend.autoRefill': boolean
+      'recommend.radio': boolean
+
+      'ai.enable': boolean
+      'ai.provider': 'openai-compatible' | 'anthropic'
+      'ai.baseUrl': string
+      'ai.apiKey': string
+      'ai.model': string
+      'ai.maxConcurrentRequests': number
     }
   }
 }

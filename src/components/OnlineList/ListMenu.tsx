@@ -3,6 +3,8 @@ import { useI18n } from '@/lang'
 import Menu, { type Menus, type MenuType, type Position } from '@/components/common/Menu'
 import { hasDislike } from '@/core/dislikeList'
 import { hasMusicUrlByMusic } from '@/utils/data'
+import { getPreferredMusicInfo } from '@/core/music/version'
+import { openMusicCatalog } from '@/core/catalog'
 
 export interface SelectInfo {
   musicInfo: LX.Music.MusicInfoOnline
@@ -55,12 +57,15 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
 
   const handleSetMenu = (musicInfo: LX.Music.MusicInfo) => {
     let has_url_cache = false
+    const preferred = getPreferredMusicInfo(musicInfo)
     const menu = [
       { action: 'play', label: t('play') },
       { action: 'playLater', label: t('play_later') },
       // { action: 'download', label: '下载' },
       { action: 'add', label: t('add_to') },
       { action: 'copyName', label: t('copy_name') },
+      { action: 'viewArtist', disabled: preferred.source == 'local', label: t('catalog__view_artist') },
+      { action: 'viewAlbum', disabled: preferred.source == 'local' || !preferred.meta.albumName, label: t('catalog__view_album') },
       { action: 'musicSourceDetail', label: t('music_source_detail') },
       { action: 'removeCache', disabled: !has_url_cache, label: t('list_remove_cache') },
       { action: 'dislike', label: t('dislike'), disabled: hasDislike(musicInfo) },
@@ -93,9 +98,14 @@ export default forwardRef<ListMenuType, ListMenuProps>((props: ListMenuProps, re
       case 'copyName':
         props.onCopyName(selectInfo)
         break
+      case 'viewArtist':
+        openMusicCatalog('artist', getPreferredMusicInfo(selectInfo.musicInfo))
+        break
+      case 'viewAlbum':
+        openMusicCatalog('album', getPreferredMusicInfo(selectInfo.musicInfo))
+        break
       case 'musicSourceDetail':
         props.onMusicSourceDetail(selectInfo)
-        // setVIsibleMusicPosition(true)
         break
       case 'removeCache':
         props.onRemoveCache(selectInfo)

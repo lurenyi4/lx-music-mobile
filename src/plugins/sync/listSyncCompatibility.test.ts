@@ -7,14 +7,7 @@ import path from 'node:path'
 import { before, beforeEach, describe, it } from 'node:test'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import ts from 'typescript'
-import {
-  applyVersionPreferenceFrom,
-  hasExplicitVersionPreference,
-  isValidOnlineVersionTarget,
-  mergeVersionPreferenceItem,
-  mergeVersionPreferences,
-  resolveRemoteVersionUpdate,
-} from '../../utils/musicVersion.ts'
+import type * as MusicVersionModule from '../../utils/musicVersion'
 import type * as ListManageModule from '../../utils/listManage'
 import type * as CoreListModule from '../../core/list'
 import type * as SyncListEventModule from './listEvent'
@@ -41,15 +34,22 @@ const resolveLocalFile = (basePath: string): string | null => {
   return null
 }
 
+let hooksRegistered = false
 const registerModuleHooks = () => {
+  if (hooksRegistered) return
+  hooksRegistered = true
   const asyncStorageMockUrl = 'mock://async-storage'
   const logMockUrl = 'mock://log'
   const settingStateMockUrl = 'mock://setting-state'
+  const reactMockUrl = 'mock://react'
 
   ;(globalThis as Record<string, unknown>).__LX_TEST_ASYNC_STORAGE__ = asyncStorageStore
 
   module.registerHooks({
     resolve(specifier, context, nextResolve) {
+      if (specifier === 'react') {
+        return { url: reactMockUrl, shortCircuit: true }
+      }
       if (specifier === '@react-native-async-storage/async-storage') {
         return { url: asyncStorageMockUrl, shortCircuit: true }
       }
@@ -71,6 +71,13 @@ const registerModuleHooks = () => {
       return nextResolve(specifier, context)
     },
     load(url, context, nextLoad) {
+      if (url === reactMockUrl) {
+        return {
+          format: 'module',
+          shortCircuit: true,
+          source: 'export const useState = (init) => [typeof init === "function" ? init() : init, () => {}]; export const useEffect = () => {}',
+        }
+      }
       if (url === asyncStorageMockUrl) {
         return {
           format: 'module',
@@ -154,7 +161,7 @@ const buildDesktopYtmTarget = (id: string): LX.Music.MusicInfoOnline => ({
   name: `YTM-${id}`,
   singer: 'YTM Artist',
   // Desktop supports 'ytm' as an online source; mobile must preserve it verbatim in sync/merge.
-  source: 'ytm' as LX.Music.MusicInfo_online_common['source'],
+  source: 'ytm',
   interval: '03:45',
   meta: {
     songId: id,
@@ -166,20 +173,27 @@ const buildDesktopYtmTarget = (id: string): LX.Music.MusicInfoOnline => ({
 })
 
 void describe('musicVersion helpers - desktop manual source-switch parity', () => {
+  let musicVersion: typeof MusicVersionModule
+
+  before(async() => {
+    registerModuleHooks()
+    musicVersion = await import('@/utils/musicVersion')
+  })
+
   void it('recognizes manual switches, explicit restores, legacy switches, and desktop ytm targets', () => {
     const targetB = buildSong('kw_b')
     const targetYtm = buildDesktopYtmTarget('ytm_v1')
 
-    assert.equal(isValidOnlineVersionTarget('kw_a', targetB), true)
-    assert.equal(isValidOnlineVersionTarget('kw_a', targetYtm), true)
-    assert.equal(isValidOnlineVersionTarget('kw_a', buildSong('kw_a')), false)
-    assert.equal(isValidOnlineVersionTarget('kw_a', { ...targetB, source: 'local' }), false)
+    assert.equal(musicVersion.isValidOnlineVersionTarget('kw_a', targetB), true)
+    assert.equal(musicVersion.isValidOnlineVersionTarget('kw_a', targetYtm), true)
+    assert.equal(musicVersion.isValidOnlineVersionTarget('kw_a', buildSong('kw_a')), false)
+    assert.equal(musicVersion.isValidOnlineVersionTarget('kw_a', { ...targetB, source: 'local' }), false)
 
-    assert.equal(hasExplicitVersionPreference(buildSong('kw_a')), false)
-    assert.equal(hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: targetB })), true)
-    assert.equal(hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: targetYtm, manualVersionPinned: true, manualVersionUpdatedAt: 100 })), true)
-    assert.equal(hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: null, manualVersionPinned: true, manualVersionUpdatedAt: 200 })), true)
-    assert.equal(hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: null })), false)
+    assert.equal(musicVersion.hasExplicitVersionPreference(buildSong('kw_a')), false)
+    assert.equal(musicVersion.hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: targetB })), true)
+    assert.equal(musicVersion.hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: targetYtm, manualVersionPinned: true, manualVersionUpdatedAt: 100 })), true)
+    assert.equal(musicVersion.hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: null, manualVersionPinned: true, manualVersionUpdatedAt: 200 })), true)
+    assert.equal(musicVersion.hasExplicitVersionPreference(buildSong('kw_a', { toggleMusicInfo: null })), false)
   })
 
   void it('preserves existing preferences on metadata-only updates and resolves timestamp conflicts deterministically', () => {
@@ -193,7 +207,7 @@ void describe('musicVersion helpers - desktop manual source-switch parity', () =
 
     // Metadata-only refresh (missing preference fields) must keep existing preference
     const metaOnly = buildSong('kw_a', { picUrl: 'https://img/new.jpg' }, { interval: '04:00' })
-    const mergedMeta = mergeVersionPreferenceItem(metaOnly, pinnedB)
+    const mergedMeta = musicVersion.mergeVersionPreferenceItem(metaOnly, pinnedB)
     assert.equal(mergedMeta.interval, '04:00')
     assert.equal(mergedMeta.meta.picUrl, 'https://img/new.jpg')
     assert.equal(mergedMeta.meta.toggleMusicInfo?.id, 'kw_b')
@@ -206,7 +220,7 @@ void describe('musicVersion helpers - desktop manual source-switch parity', () =
       manualVersionPinned: true,
       manualVersionUpdatedAt: 300,
     })
-    assert.equal(mergeVersionPreferenceItem(staleUpdate, pinnedB).meta.toggleMusicInfo?.id, 'kw_b')
+    assert.equal(musicVersion.mergeVersionPreferenceItem(staleUpdate, pinnedB).meta.toggleMusicInfo?.id, 'kw_b')
 
     // Newer explicit restore must overwrite older switch
     const explicitRestore = buildSong('kw_a', {
@@ -214,7 +228,7 @@ void describe('musicVersion helpers - desktop manual source-switch parity', () =
       manualVersionPinned: true,
       manualVersionUpdatedAt: 600,
     })
-    const mergedRestore = mergeVersionPreferenceItem(explicitRestore, pinnedB)
+    const mergedRestore = musicVersion.mergeVersionPreferenceItem(explicitRestore, pinnedB)
     assert.equal(mergedRestore.meta.toggleMusicInfo, null)
     assert.equal(mergedRestore.meta.manualVersionPinned, true)
     assert.equal(mergedRestore.meta.manualVersionUpdatedAt, 600)
@@ -225,8 +239,8 @@ void describe('musicVersion helpers - desktop manual source-switch parity', () =
       manualVersionPinned: true,
       manualVersionUpdatedAt: 500,
     })
-    assert.equal(mergeVersionPreferenceItem(sameTsC, pinnedB).meta.toggleMusicInfo?.id, 'kw_c')
-    assert.equal(mergeVersionPreferenceItem(pinnedB, sameTsC).meta.toggleMusicInfo?.id, 'kw_c')
+    assert.equal(musicVersion.mergeVersionPreferenceItem(sameTsC, pinnedB).meta.toggleMusicInfo?.id, 'kw_c')
+    assert.equal(musicVersion.mergeVersionPreferenceItem(pinnedB, sameTsC).meta.toggleMusicInfo?.id, 'kw_c')
   })
 
   void it('strips nested preference fields when copying toggleMusicInfo and advances timestamp on old-client remote restore', () => {
@@ -242,7 +256,7 @@ void describe('musicVersion helpers - desktop manual source-switch parity', () =
       manualVersionUpdatedAt: 1000,
     })
 
-    const applied = applyVersionPreferenceFrom(buildSong('kw_a'), existing)
+    const applied = musicVersion.applyVersionPreferenceFrom(buildSong('kw_a'), existing)
     assert.equal(applied.meta.toggleMusicInfo?.id, 'kw_b')
     assert.equal(applied.meta.toggleMusicInfo?.meta.toggleMusicInfo, undefined)
     assert.equal(applied.meta.toggleMusicInfo?.meta.manualVersionPinned, undefined)
@@ -255,7 +269,7 @@ void describe('musicVersion helpers - desktop manual source-switch parity', () =
       manualVersionPinned: true,
       manualVersionUpdatedAt: 1000,
     })
-    const resolved = resolveRemoteVersionUpdate(oldClientRestore, existing)
+    const resolved = musicVersion.resolveRemoteVersionUpdate(oldClientRestore, existing)
     assert.equal(resolved.meta.toggleMusicInfo, null)
     assert.equal(resolved.meta.manualVersionPinned, true)
     assert.equal(resolved.meta.manualVersionUpdatedAt, 1001)
@@ -273,7 +287,7 @@ void describe('musicVersion helpers - desktop manual source-switch parity', () =
       buildSong('kw_new'),
     ]
 
-    const merged = mergeVersionPreferences(refreshedList, existingList)
+    const merged = musicVersion.mergeVersionPreferences(refreshedList, existingList)
     assert.equal(merged[0].meta.picUrl, 'https://img/refreshed.jpg')
     assert.equal(merged[0].meta.toggleMusicInfo?.id, 'ytm_123')
     assert.equal(merged[0].meta.toggleMusicInfo?.source, 'ytm')
@@ -299,6 +313,8 @@ void describe('mobile sync <-> storage <-> desktop round-trip compatibility', ()
   let coreList: typeof CoreListModule
   let syncListEvent: typeof SyncListEventModule
   let createListEventHub: typeof CreateListEventHubFn
+  let resetManualVersionPrefs: () => void
+  let resetQueueSession: () => void
   let sentActions: LX.Sync.List.ActionList[] = []
   let unregisterSync: (() => void) | null = null
 
@@ -311,6 +327,8 @@ void describe('mobile sync <-> storage <-> desktop round-trip compatibility', ()
       mylistUpdated() {},
       mylistToggled() {},
       fetchingListStatusUpdated() {},
+      manualVersionPrefsUpdated() {},
+      playbackQueueUpdated() {},
     }
 
     listManage = await import('@/utils/listManage')
@@ -318,12 +336,18 @@ void describe('mobile sync <-> storage <-> desktop round-trip compatibility', ()
     const listEventModule = await import('@/event/listEvent')
     createListEventHub = listEventModule.createListEventHub
     syncListEvent = await import('@/plugins/sync/listEvent')
+    const versionModule = await import('@/core/music/version')
+    resetManualVersionPrefs = versionModule.resetManualVersionPrefs
+    const queueSessionModule = await import('@/store/player/queueSession')
+    resetQueueSession = queueSessionModule.resetQueueSession
   })
 
   beforeEach(async() => {
     await flushImmediate()
     unregisterSync?.()
     asyncStorageStore.clear()
+    resetManualVersionPrefs()
+    resetQueueSession()
     listManage.allMusicList.clear()
     listManage.userLists.splice(0, listManage.userLists.length)
     sentActions = []
@@ -399,7 +423,7 @@ void describe('mobile sync <-> storage <-> desktop round-trip compatibility', ()
     assert.equal(mobileRoundTripData.userList[0].list[0].meta.toggleMusicInfo?.source, 'ytm')
   })
 
-  void it('stays byte-for-byte compatible with upstream servers that omit UserListInfo cover/desc/author', async() => {
+  void it('normalizes omitted upstream UserListInfo cover/desc/author to null for 9-key desktop list:1 MD5 parity', async() => {
     const upstreamData: LX.Sync.List.ListData = {
       defaultList: [buildSong('kw_1')],
       loveList: [],
@@ -417,7 +441,21 @@ void describe('mobile sync <-> storage <-> desktop round-trip compatibility', ()
 
     await syncListEvent.setLocalListData(upstreamData)
     const roundTrip = await syncListEvent.getLocalListData()
-    assert.equal(JSON.stringify(roundTrip), JSON.stringify(upstreamData))
+    assert.deepEqual(Object.keys(roundTrip.userList[0]), [
+      'id',
+      'name',
+      'source',
+      'sourceListId',
+      'locationUpdateTime',
+      'cover',
+      'desc',
+      'author',
+      'list',
+    ])
+    assert.equal(roundTrip.userList[0].cover, null)
+    assert.equal(roundTrip.userList[0].desc, null)
+    assert.equal(roundTrip.userList[0].author, null)
+    assert.equal(roundTrip.userList[0].list[0].id, 'kw_2')
   })
 
   void it('preserves version preferences on cold-start online playlist refresh and emits preserveVersionPreference=true with effective merged rows', async() => {

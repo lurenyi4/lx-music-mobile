@@ -10,6 +10,7 @@ import { scaleSizeH } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import Badge from '@/components/common/Badge'
 import { useI18n } from '@/lang'
+import { getPreferredMusicInfo, useManualVersionRev } from '@/core/music/version'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 const MORE_BTN_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 }
@@ -29,10 +30,12 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
 }) => {
   const theme = useTheme()
   const t = useI18n()
+  useManualVersionRev()
+  const preferred = getPreferredMusicInfo(item)
 
   const isSelected = selectedList.includes(item)
   // console.log(item.name, selectedList, selectedList.includes(item))
-  const isSupported = useAssertApiSupport(item.source)
+  const isSupported = useAssertApiSupport(preferred.source)
   const moreButtonRef = useRef<TouchableOpacity>(null)
   const handleShowMenu = () => {
     if (moreButtonRef.current?.measure) {
@@ -68,7 +71,7 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
           <Text color={active ? activeColor : theme['c-font']} numberOfLines={1}>{item.name}</Text>
           {/* </View> */}
           <View style={styles.listItemSingle}>
-            <Badge>{item.source.toUpperCase()}</Badge>
+            <Badge>{preferred.source.toUpperCase()}</Badge>
             <Text style={styles.listItemSingleText} size={11} color={active ? activeColor : secondaryColor} numberOfLines={1}>
               {singer}
             </Text>

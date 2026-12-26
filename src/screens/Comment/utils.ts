@@ -23,10 +23,17 @@ export interface CommentInfo {
   maxPage: number
 }
 
+const getCommentProvider = (source: LX.OnlineSource) => {
+  const sdk = music[source] as { comment?: { getComment: (...args: any[]) => Promise<CommentInfo>, getHotComment: (...args: any[]) => Promise<CommentInfo> } } | undefined
+  return sdk?.comment
+}
+
 export const getNewComment = async(musicInfo: LX.Music.MusicInfoOnline, page: number, limit: number, retryNum = 0): Promise<CommentInfo> => {
+  const commentApi = getCommentProvider(musicInfo.source)
+  if (!commentApi) return { source: musicInfo.source, comments: [], total: 0, page, limit, maxPage: 1 }
   let resp
   try {
-    resp = await (music[musicInfo.source].comment.getComment(toOldMusicInfo(musicInfo), page, limit) as Promise<CommentInfo>)
+    resp = await commentApi.getComment(toOldMusicInfo(musicInfo), page, limit)
   } catch (error: any) {
     console.log(error.message)
     if (error.message == '取消请求' || ++retryNum > 2) throw error
@@ -36,9 +43,11 @@ export const getNewComment = async(musicInfo: LX.Music.MusicInfoOnline, page: nu
 }
 
 export const getHotComment = async(musicInfo: LX.Music.MusicInfoOnline, page: number, limit: number, retryNum = 0): Promise<CommentInfo> => {
+  const commentApi = getCommentProvider(musicInfo.source)
+  if (!commentApi) return { source: musicInfo.source, comments: [], total: 0, page, limit, maxPage: 1 }
   let resp
   try {
-    resp = await (music[musicInfo.source].comment.getHotComment(toOldMusicInfo(musicInfo), page, limit) as Promise<CommentInfo>)
+    resp = await commentApi.getHotComment(toOldMusicInfo(musicInfo), page, limit)
   } catch (error: any) {
     console.log(error.message)
     if (error.message == '取消请求' || ++retryNum > 2) throw error

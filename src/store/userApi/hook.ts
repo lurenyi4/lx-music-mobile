@@ -15,6 +15,19 @@ export const useStatus = () => {
   return value
 }
 
+export const useUserApiStatusMap = () => {
+  const [value, update] = useState(state.statusMap)
+
+  useEffect(() => {
+    event.on('status_map_changed', update)
+    return () => {
+      event.off('status_map_changed', update)
+    }
+  }, [])
+
+  return value
+}
+
 export const useUserApiList = () => {
   const [value, update] = useState(state.list)
 

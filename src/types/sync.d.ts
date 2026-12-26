@@ -21,6 +21,9 @@ declare global {
         moduleReadys: {
           list: boolean
           dislike: boolean
+          userApi: boolean
+          setting: boolean
+          manualVersion: boolean
         }
 
         onClose: (handler: (err: Error) => (void | Promise<void>)) => () => void
@@ -28,6 +31,9 @@ declare global {
         remote: LX.Sync.ServerSyncActions
         remoteQueueList: LX.Sync.ServerSyncListActions
         remoteQueueDislike: LX.Sync.ServerSyncDislikeActions
+        remoteQueueUserApi: LX.Sync.ServerSyncUserApiActions
+        remoteQueueSetting: LX.Sync.ServerSyncSettingActions
+        remoteQueueManualVersion: LX.Sync.ServerSyncManualVersionActions
       }
 
 
@@ -51,10 +57,22 @@ declare global {
       interface DislikeConfig {
         skipSnapshot: boolean
       }
+      interface UserApiConfig {
+        skipSnapshot: boolean
+      }
+      interface SettingConfig {
+        skipSnapshot: boolean
+      }
+      interface ManualVersionConfig {
+        skipSnapshot: boolean
+      }
       type ServerType = 'desktop-app' | 'server'
       interface EnabledFeatures {
         list?: false | ListConfig
         dislike?: false | DislikeConfig
+        userApi?: false | UserApiConfig
+        setting?: false | SettingConfig
+        manualVersion?: false | ManualVersionConfig
       }
       type SupportedFeatures = Partial<{ [k in keyof EnabledFeatures]: number }>
     }

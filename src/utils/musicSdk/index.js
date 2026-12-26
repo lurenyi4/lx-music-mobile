@@ -5,6 +5,12 @@ import wy from './wy'
 import mg from './mg'
 // import bd from './bd'
 import xm from './xm'
+import ytm from './ytm'
+import { DOMESTIC_ONLINE_SOURCES, YTM_AGGREGATE_SEARCH_TIMEOUT_MS } from '@/config/constant'
+import { simplify } from '@/utils/simplify-chinese-main'
+import { hasExactArtistSetMatch, isStrictSameRecording, matchSeed, parseIntervalSec } from './seedMatch'
+import { getLiveYtmContextKey, isYtmAggregateSearchEnabled } from './ytm/runtimeContext'
+import { sharedYtmRegionCache } from './ytm/regionCache'
 import { supportQuality } from './api-source'
 import { versionChars } from './versionChars'
 
@@ -31,6 +37,10 @@ const sources = {
       name: '咪咕音乐',
       id: 'mg',
     },
+    {
+      name: 'YouTube Music',
+      id: 'ytm',
+    },
     // {
     //   name: '百度音乐',
     //   id: 'bd',
@@ -41,6 +51,7 @@ const sources = {
   tx,
   wy,
   mg,
+  ytm,
   // bd,
   xm,
 }
@@ -61,12 +72,38 @@ export const init = () => {
 
 export const searchMusic = async({ name, singer, source: s, limit = 25 }) => {
   const trimStr = str => typeof str == 'string' ? str.trim() : str
-  const musicName = trimStr(name)
+  const isYtmOrigin = s === 'ytm'
+  const musicName = isYtmOrigin ? simplify(trimStr(name) || '') : trimStr(name)
+  const musicSinger = isYtmOrigin ? simplify(trimStr(singer) || '') : singer
   const tasks = []
-  const excludeSource = ['xm']
-  for (const source of sources.sources) {
-    if (!sources[source.id].musicSearch || source.id == s || excludeSource.includes(source.id)) continue
-    tasks.push(sources[source.id].musicSearch.search(`${musicName} ${singer || ''}`.trim(), 1, limit).catch(_ => null))
+  for (const sourceId of DOMESTIC_ONLINE_SOURCES) {
+    if (!sources[sourceId]?.musicSearch || sourceId == s) continue
+    const keyword = isYtmOrigin ? `${musicName} ${musicSinger}`.trim() : `${musicName} ${musicSinger || ''}`.trim()
+    tasks.push(sources[sourceId].musicSearch.search(keyword, 1, limit).catch(_ => null))
+  }
+  if (
+    !isYtmOrigin &&
+    sources.ytm?.musicSearch &&
+    isYtmAggregateSearchEnabled() &&
+    sharedYtmRegionCache.get(getLiveYtmContextKey()) !== true
+  ) {
+    const ytmKeyword = `${trimStr(name) || ''} ${trimStr(singer) || ''}`.trim()
+    if (ytmKeyword) {
+      tasks.push(new Promise((resolve) => {
+        const req = sources.ytm.musicSearch.search(ytmKeyword, 1, Math.min(limit, 20))
+        const timer = setTimeout(() => {
+          req?.cancel?.()
+          resolve(null)
+        }, YTM_AGGREGATE_SEARCH_TIMEOUT_MS)
+        Promise.resolve(req).then(res => {
+          clearTimeout(timer)
+          resolve(res)
+        }).catch(() => {
+          clearTimeout(timer)
+          resolve(null)
+        })
+      }))
+    }
   }
   return (await Promise.all(tasks)).filter(s => s)
 }
@@ -75,6 +112,33 @@ export const findMusic = async(musicInfo) => {
   const { name, singer, albumName, interval, source: s } = musicInfo
 
   const lists = await searchMusic({ name, singer, source: s, limit: 25 })
+
+  if (s === 'ytm') {
+    const target = {
+      artist: String(singer ?? ''),
+      title: String(name ?? ''),
+      album: String(albumName ?? ''),
+      intervalSec: parseIntervalSec(interval),
+    }
+    const strictPerSource = lists.map(source => {
+      const rows = (Array.isArray(source.list) ? source.list : [])
+        .map(item => ({
+          artist: String(item.singer ?? ''),
+          title: String(item.name ?? ''),
+          album: String(item.albumName ?? ''),
+          intervalSec: parseIntervalSec(item.interval),
+          raw: item,
+        }))
+        .filter(row => (
+          isStrictSameRecording(target, row, { simplifyChinese: true }) &&
+          hasExactArtistSetMatch(target.artist, row.artist, true)
+        ))
+      if (!rows.length) return null
+      const matched = matchSeed(target, rows, { simplifyChinese: true })
+      return matched ? matched.raw : null
+    }).filter(Boolean)
+    return strictPerSource
+  }
 
   const singersRxp = /、|&|;|；|\/|,|，|\|/
   const sortSingle = singer => singersRxp.test(singer)
@@ -125,7 +189,10 @@ export const findMusic = async(musicInfo) => {
   const isIncludesSinger = (singer) => fSinger ? (fSinger.includes(singer) || singer.includes(fSinger)) : true
   const isEqualsAlbum = (album) => fAlbumName ? fAlbumName == album : true
 
-  const result = lists.map(source => {
+  const domesticLists = lists.filter(item => item.source !== 'ytm')
+  const ytmLists = lists.filter(item => item.source === 'ytm')
+
+  const result = domesticLists.map(source => {
     for (const item of source.list) {
       item.name = trimStr(item.name)
       item.singer = trimStr(item.singer)
@@ -168,6 +235,31 @@ export const findMusic = async(musicInfo) => {
       delete item.fInterval
     }
     newResult.push(...result)
+  }
+  if (ytmLists.length) {
+    const target = {
+      artist: String(singer ?? ''),
+      title: String(name ?? ''),
+      album: String(albumName ?? ''),
+      intervalSec: parseIntervalSec(interval),
+    }
+    for (const ytmSource of ytmLists) {
+      const rows = (Array.isArray(ytmSource.list) ? ytmSource.list : [])
+        .map(item => ({
+          artist: String(item.singer ?? ''),
+          title: String(item.name ?? ''),
+          album: String(item.albumName ?? ''),
+          intervalSec: parseIntervalSec(item.interval),
+          raw: item,
+        }))
+        .filter(row => (
+          isStrictSameRecording(target, row, { simplifyChinese: true }) &&
+          hasExactArtistSetMatch(target.artist, row.artist, true)
+        ))
+      if (!rows.length) continue
+      const matched = matchSeed(target, rows, { simplifyChinese: true })
+      if (matched) newResult.push(matched.raw)
+    }
   }
   // console.log(newResult)
   return newResult

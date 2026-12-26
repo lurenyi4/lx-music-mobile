@@ -9,6 +9,7 @@ import { useTheme } from '@/store/theme/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import { LIST_ITEM_HEIGHT } from '@/config/constant'
 import { createStyle, type RowInfo } from '@/utils/tools'
+import { getPreferredMusicInfo, useManualVersionRev } from '@/core/music/version'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
 const MORE_BTN_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 }
@@ -44,6 +45,8 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
 }) => {
   const theme = useTheme()
   const t = useI18n()
+  useManualVersionRev()
+  const preferred = getPreferredMusicInfo(item)
 
   const isSelected = selectedList.includes(item)
 
@@ -76,7 +79,7 @@ export default memo(({ item, index, showSource, onPress, onLongPress, onShowMenu
           <Text numberOfLines={1}>{item.name}</Text>
           <View style={styles.listItemSingle}>
             { tagInfo.type ? <Badge type={tagInfo.type}>{tagInfo.text}</Badge> : null }
-            { showSource ? <Badge type="tertiary">{item.source}</Badge> : null }
+            { showSource ? <Badge type="tertiary">{preferred.source}</Badge> : null }
             <Text style={styles.listItemSingleText} size={11} color={secondaryColor} numberOfLines={1}>{singer}</Text>
           </View>
         </View>

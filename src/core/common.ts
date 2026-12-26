@@ -31,17 +31,37 @@ export const initSetting = async() => {
   return setting
 }
 
+type LocalSettingSyncListener = (updatedSetting: Partial<LX.AppSetting>) => void
+const localSettingSyncListeners = new Set<LocalSettingSyncListener>()
+
+export const onLocalSettingUpdated = (listener: LocalSettingSyncListener): () => void => {
+  localSettingSyncListeners.add(listener)
+  return () => {
+    localSettingSyncListeners.delete(listener)
+  }
+}
+
 /**
  * 更新设置
  * @param setting 新设置
+ * @param isRemote 是否属于远程同步操作
  */
-export const updateSetting = (setting: Partial<LX.AppSetting>) => {
+export const updateSetting = (setting: Partial<LX.AppSetting>, isRemote: boolean = false) => {
   settingActions.updateSetting(setting)
   throttleSaveSetting()
+  if (!isRemote) {
+    for (const listener of localSettingSyncListeners) {
+      try {
+        listener(setting)
+      } catch (err) {
+        console.warn('[settingSync] local listener error', err)
+      }
+    }
+  }
 }
 
-export const setLanguage = (locale: Parameters<typeof applyLanguage>[0]) => {
-  updateSetting({ 'common.langId': locale })
+export const setLanguage = (locale: Parameters<typeof applyLanguage>[0], isRemote: boolean = false) => {
+  updateSetting({ 'common.langId': locale }, isRemote)
   global.state_event.languageChanged(locale)
   requestAnimationFrame(() => {
     applyLanguage(locale)

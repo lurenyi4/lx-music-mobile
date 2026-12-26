@@ -39,9 +39,10 @@ export default {
     if (retryNum > 2) throw new Error('link try max num')
 
     const requestObj_listDetailLink = httpFetch(link)
-    const { url, statusCode } = await requestObj_listDetailLink.promise
+    const { headers, url: finalUrl, statusCode } = await requestObj_listDetailLink.promise
     // console.log(headers)
     if (statusCode > 400) return this.handleParseId(link, ++retryNum)
+    const url = headers?.location || finalUrl || link
     return this.regExps.listDetailLink.test(url)
       ? url.replace(this.regExps.listDetailLink, '$1')
       : url.replace(this.regExps.listDetailLink2, '$1')
@@ -174,6 +175,7 @@ export default {
       } else {
         list.push({
           singer: formatSingerName(item.ar, 'name'),
+          artists: item.ar?.map(artist => ({ id: artist.id, name: artist.name })),
           name: item.name ?? '',
           albumName: item.al?.name,
           albumId: item.al?.id,
@@ -304,23 +306,25 @@ export default {
   },
 
   search(text, page, limit = 20) {
-    return eapiRequest('/api/cloudsearch/pc', {
+    const requestObj = eapiRequest('/api/cloudsearch/pc', {
       s: text,
       type: 1000, // 1: 单曲, 10: 专辑, 100: 歌手, 1000: 歌单, 1002: 用户, 1004: MV, 1006: 歌词, 1009: 电台, 1014: 视频
       limit,
       total: page == 1,
       offset: limit * (page - 1),
     })
-      .promise.then(({ body }) => {
-        if (body.code != this.successCode) throw new Error('filed')
-        // console.log(body)
-        return {
-          list: this.filterList(body.result.playlists),
-          limit,
-          total: body.result.playlistCount,
-          source: 'wy',
-        }
-      })
+    const promise = requestObj.promise.then(({ body }) => {
+      if (body.code != this.successCode) throw new Error('filed')
+      // console.log(body)
+      return {
+        list: this.filterList(body.result.playlists),
+        limit,
+        total: body.result.playlistCount,
+        source: 'wy',
+      }
+    })
+    promise.cancel = () => requestObj.cancelHttp?.()
+    return promise
   },
 }
 

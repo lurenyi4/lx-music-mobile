@@ -1,31 +1,26 @@
+import { isDomesticOnlineSource } from '@/config/constant'
+
 /** Upper bound allowing safe monotonic +1 increments across restarts and clock skews. */
 export const MAX_MANUAL_VERSION_TS = Number.MAX_SAFE_INTEGER - 1_000_000
 
+export interface ManualVersionRecord {
+  readonly toggleMusicInfo: LX.Music.MusicInfoOnline | null
+  readonly updatedAt: number
+}
+
+export interface ManualVersionPrefsPayload {
+  readonly version: 1
+  readonly records: Record<string, ManualVersionRecord>
+}
+
 export const isPlainObject = (value: unknown): value is Record<string, unknown> => {
   if (typeof value !== 'object' || value === null) return false
-  const proto: unknown = Object.getPrototypeOf(value)
+  const proto = Object.getPrototypeOf(value)
   return proto === Object.prototype || proto === null
 }
 
 export const isValidManualVersionTimestamp = (value: unknown): value is number => {
   return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 && value <= MAX_MANUAL_VERSION_TS
-}
-
-/**
- * Validate a switched-source target record.
- * Accepts any non-empty online source (including desktop-only sources like 'ytm')
- * so mobile never drops valid desktop source-switch targets during sync/merge.
- */
-export const isValidOnlineVersionTarget = (originalId: string, candidate: unknown): candidate is LX.Music.MusicInfoOnline => {
-  if (!isPlainObject(candidate)) return false
-  if (typeof candidate.id !== 'string' || !candidate.id.length || candidate.id === originalId) return false
-  if (typeof candidate.name !== 'string' || typeof candidate.singer !== 'string') return false
-  if (typeof candidate.source !== 'string' || !candidate.source.length || candidate.source === 'local') return false
-  if (!isPlainObject(candidate.meta)) return false
-  if (typeof candidate.meta.songId !== 'string' && typeof candidate.meta.songId !== 'number') return false
-  if (!Array.isArray(candidate.meta.qualitys)) return false
-  if (!isPlainObject(candidate.meta._qualitys)) return false
-  return true
 }
 
 export const hasExplicitVersionPreference = (music: LX.Music.MusicInfo | null | undefined): boolean => {
@@ -48,6 +43,43 @@ export const stripNestedVersionPreference = <T extends LX.Music.MusicInfoOnline>
   delete meta.manualVersionUpdatedAt
   delete meta.downloadBoundMusicInfo
   return { ...selected, meta }
+}
+
+export const stripDownloadBinding = <T extends LX.Music.MusicInfo>(music: T): T => {
+  if (!music?.meta || !('downloadBoundMusicInfo' in music.meta)) return music
+  const meta = { ...music.meta }
+  delete meta.downloadBoundMusicInfo
+  return { ...music, meta }
+}
+
+export const isValidOnlineVersionTarget = (originalId: string, candidate: unknown): candidate is LX.Music.MusicInfoOnline => {
+  if (!isPlainObject(candidate)) return false
+  if (typeof candidate.id !== 'string' || !candidate.id.length || candidate.id === originalId) return false
+  if (typeof candidate.name !== 'string' || typeof candidate.singer !== 'string') return false
+  if (candidate.source !== 'ytm' && !isDomesticOnlineSource(candidate.source)) return false
+  if (!isPlainObject(candidate.meta)) return false
+  if (typeof candidate.meta.songId !== 'string' && typeof candidate.meta.songId !== 'number') return false
+  if (!Array.isArray(candidate.meta.qualitys)) return false
+  if (!isPlainObject(candidate.meta._qualitys)) return false
+  return true
+}
+
+/** Shared strict record decoder for disk hydration and remote sync reconciliation. */
+export const decodeManualVersionRecord = (originalId: string, raw: unknown): ManualVersionRecord | null => {
+  if (typeof originalId !== 'string' || !originalId.length) return null
+  if (!isPlainObject(raw)) return null
+  if (!isValidManualVersionTimestamp(raw.updatedAt)) return null
+  if (raw.toggleMusicInfo === null) {
+    return {
+      toggleMusicInfo: null,
+      updatedAt: raw.updatedAt,
+    }
+  }
+  if (!isValidOnlineVersionTarget(originalId, raw.toggleMusicInfo)) return null
+  return {
+    toggleMusicInfo: stripNestedVersionPreference(raw.toggleMusicInfo),
+    updatedAt: raw.updatedAt,
+  }
 }
 
 /** Deterministic cross-device comparator: newer timestamp wins; equal timestamp breaks ties by target id. */
@@ -84,7 +116,7 @@ export const applyVersionPreferenceFrom = <T extends LX.Music.MusicInfo>(target:
   return { ...target, meta }
 }
 
-/** Merge persisted version preference from an existing row onto an incoming update/refresh row. */
+/** Merge persisted version preference from an existing DB row onto an incoming update/refresh row. */
 export const mergeVersionPreferenceItem = <T extends LX.Music.MusicInfo>(incoming: T, existing: LX.Music.MusicInfo | undefined): T => {
   if (!existing || !hasExplicitVersionPreference(existing)) return incoming
   if (hasExplicitVersionPreference(incoming)) {
@@ -101,7 +133,7 @@ export const mergeVersionPreferenceItem = <T extends LX.Music.MusicInfo>(incomin
  * Resolve a live remote list_music_update against an existing row:
  * older baseline clients spread `...original.meta` when confirming restore/switch,
  * reusing the existing `manualVersionUpdatedAt`. Advance the timestamp strictly above
- * `existingTs` so the explicit remote change wins consistently with desktop.
+ * `existingTs` so the explicit remote change wins consistently in SQLite and global prefs.
  */
 export const resolveRemoteVersionUpdate = <T extends LX.Music.MusicInfo>(incoming: T, existing: LX.Music.MusicInfo | undefined): T => {
   if (
@@ -126,6 +158,42 @@ export const resolveRemoteVersionUpdate = <T extends LX.Music.MusicInfo>(incomin
     }
   }
   return mergeVersionPreferenceItem(incoming, existing)
+}
+
+/** Merge explicit pinned rows into an existing persisted ManualVersionPrefsPayload (pure, shared by main & tests). */
+export const mergeManualVersionPrefsPayload = (
+  existingRaw: unknown,
+  musicInfos: readonly LX.Music.MusicInfo[],
+): { payload: ManualVersionPrefsPayload, changed: boolean } => {
+  const records: Record<string, ManualVersionRecord> = {}
+  if (isPlainObject(existingRaw) && existingRaw.version === 1 && isPlainObject(existingRaw.records)) {
+    for (const [id, entry] of Object.entries(existingRaw.records)) {
+      const decoded = decodeManualVersionRecord(id, entry)
+      if (decoded) records[id] = decoded
+    }
+  }
+  let changed = false
+  for (const item of musicInfos) {
+    if (!item || item.meta?.manualVersionPinned !== true) continue
+    const decoded = decodeManualVersionRecord(item.id, {
+      toggleMusicInfo: item.meta.toggleMusicInfo ?? null,
+      updatedAt: item.meta.manualVersionUpdatedAt,
+    })
+    if (!decoded) continue
+    const current = records[item.id]
+    if (!current || compareManualVersionChoice(decoded, current) > 0) {
+      records[item.id] = decoded
+      changed = true
+    }
+  }
+  const sortedRecords: Record<string, ManualVersionRecord> = {}
+  for (const id of Object.keys(records).sort()) {
+    sortedRecords[id] = records[id]
+  }
+  return {
+    payload: { version: 1, records: sortedRecords },
+    changed,
+  }
 }
 
 /** Preserve existing manual/legacy version preferences by song id across a full-list refresh. */

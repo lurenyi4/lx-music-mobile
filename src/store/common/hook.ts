@@ -1,6 +1,8 @@
 import { type COMPONENT_IDS } from '@/config/constant'
 import { useEffect, useState } from 'react'
 import state, { type InitState } from './state'
+import settingState from '@/store/setting/state'
+import { state as userApiState } from '@/store/userApi'
 
 export const useFontSize = () => {
   const [value, update] = useState(state.fontSize)
@@ -65,19 +67,35 @@ export const usePageVisible = (visibleNames: COMPONENT_IDS[], onChange: (visible
 
 
 export const useAssertApiSupport = (source: LX.Source) => {
-  const [value, update] = useState(global.lx.qualityList[source] != null || source == 'local')
+  const check = () => {
+    if (source == 'local') return true
+    if (global.lx.qualityList[source] != null) return true
+    if (source == 'ytm' && settingState.setting['recommend.ytm.enable']) return true
+    for (const backupId of settingState.setting['common.apiSourceBackups']) {
+      if (userApiState.statusMap[backupId]?.status && userApiState.qualityLists[backupId]?.[source] != null) {
+        return true
+      }
+    }
+    return false
+  }
+  const [value, update] = useState(check)
 
   useEffect(() => {
     const handleUpdate = () => {
-      update(global.lx.qualityList[source] != null || source == 'local')
+      update(check())
     }
-
+    const handleConfigUpdate = (keys: Array<keyof LX.AppSetting>) => {
+      if (keys.includes('recommend.ytm.enable') || keys.includes('common.apiSourceBackups')) handleUpdate()
+    }
+    handleUpdate()
     global.state_event.on('apiSourceUpdated', handleUpdate)
+    global.state_event.on('configUpdated', handleConfigUpdate)
     return () => {
       global.state_event.off('apiSourceUpdated', handleUpdate)
+      global.state_event.off('configUpdated', handleConfigUpdate)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [source])
 
   return value
 }

@@ -8,6 +8,9 @@ import { createStyle } from '@/utils/tools'
 import { useTheme } from '@/store/theme/hook'
 import Text from './Text'
 import { useStatusbarHeight } from '@/store/common/hook'
+import { useI18n } from '@/lang'
+
+const CLOSE_BTN_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 }
 
 const styles = createStyle({
   centeredView: {
@@ -23,12 +26,13 @@ const styles = createStyle({
   header: {
     flex: 0,
     flexDirection: 'row',
+    alignItems: 'center',
     borderTopLeftRadius: 8,
     borderTopRightRadius: 8,
   },
   title: {
     paddingLeft: 10,
-    paddingRight: 25,
+    paddingRight: 36,
     paddingTop: 10,
     paddingBottom: 10,
     // lineHeight: 20,
@@ -39,8 +43,8 @@ const styles = createStyle({
     // borderTopRightRadius: 8,
     flexGrow: 0,
     flexShrink: 0,
-    height: 30,
-    width: 30,
+    height: 36,
+    width: 36,
     justifyContent: 'center',
     alignItems: 'center',
     // backgroundColor: '#eee',
@@ -71,6 +75,7 @@ export default forwardRef<PopupType, PopupProps>(({
   children,
 }: PopupProps, ref) => {
   const theme = useTheme()
+  const t = useI18n()
   const { keyboardShown, keyboardHeight } = useKeyboard()
   const statusBarHeight = useStatusbarHeight()
 
@@ -83,10 +88,16 @@ export default forwardRef<PopupType, PopupProps>(({
   }))
 
   const closeBtnComponent = useMemo(() => closeBtn
-    ? <TouchableOpacity style={styles.closeBtn} onPress={() => modalRef.current?.setVisible(false)}>
+    ? <TouchableOpacity
+        style={styles.closeBtn}
+        hitSlop={CLOSE_BTN_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={t('close')}
+        onPress={() => modalRef.current?.setVisible(false)}
+      >
         <Icon name="close" style={{ color: theme['c-font-label'] }} size={12} />
       </TouchableOpacity>
-    : null, [closeBtn, theme])
+    : null, [closeBtn, t, theme])
 
   const [centeredViewStyle, modalViewStyle] = useMemo(() => {
     switch (position) {
@@ -104,6 +115,7 @@ export default forwardRef<PopupType, PopupProps>(({
             width: '100%',
             maxHeight: '78%',
             minHeight: '20%',
+            paddingTop: statusBarHeight,
             // backgroundColor: 'white',
           },
         ] as const
@@ -154,6 +166,7 @@ export default forwardRef<PopupType, PopupProps>(({
             right: 0,
             bottom: 0,
             top: 0,
+            paddingTop: statusBarHeight,
             justifyContent: 'flex-end',
           },
           {
@@ -169,11 +182,15 @@ export default forwardRef<PopupType, PopupProps>(({
   }, [position, statusBarHeight])
 
   return (
-    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} bgColor="rgba(50,50,50,.2)" ref={modalRef}>
+    <Modal onHide={onHide} keyHide={keyHide} bgHide={bgHide} statusBarPadding={false} bgColor="rgba(50,50,50,.2)" ref={modalRef}>
       <View style={{ ...styles.centeredView, ...centeredViewStyle, paddingBottom: keyboardShown ? keyboardHeight : 0 }}>
-        <View style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'] }} onStartShouldSetResponder={() => true}>
+        <View
+          accessibilityViewIsModal={true}
+          style={{ ...styles.modalView, ...modalViewStyle, backgroundColor: theme['c-content-background'] }}
+          onStartShouldSetResponder={() => true}
+        >
           <View style={styles.header}>
-            <Text size={13} style={styles.title} numberOfLines={1}>{title}</Text>
+            <Text size={13} style={styles.title} accessibilityRole={title ? 'header' : undefined} numberOfLines={1}>{title}</Text>
             {closeBtnComponent}
           </View>
           {children}

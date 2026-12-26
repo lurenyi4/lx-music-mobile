@@ -9,9 +9,11 @@ import { useAssertApiSupport } from '@/store/common/hook'
 import { scaleSizeH } from '@/utils/pixelRatio'
 import Text from '@/components/common/Text'
 import Badge from '@/components/common/Badge'
+import { useI18n } from '@/lang'
 import { getPreferredMusicInfo, useManualVersionRev } from '@/core/music/version'
 
 export const ITEM_HEIGHT = scaleSizeH(LIST_ITEM_HEIGHT)
+const MORE_BTN_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 }
 
 
 export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPress, selectedList, rowInfo, isShowAlbumName, isShowInterval }: {
@@ -27,6 +29,7 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   isShowInterval: boolean
 }) => {
   const theme = useTheme()
+  const t = useI18n()
   useManualVersionRev()
   const preferred = getPreferredMusicInfo(item)
 
@@ -45,35 +48,51 @@ export default memo(({ item, index, activeIndex, onPress, onShowMenu, onLongPres
   const active = activeIndex == index
 
   const singer = `${item.singer}${isShowAlbumName && item.meta.albumName ? ` · ${item.meta.albumName}` : ''}`
+  const secondaryColor = isSelected ? theme['c-700'] : theme['c-font-label']
+  const activeColor = theme['c-primary-dark-500']
 
   return (
     <View style={{ ...styles.listItem, width: rowInfo.rowWidth, height: ITEM_HEIGHT, backgroundColor: isSelected ? theme['c-primary-background-hover'] : 'rgba(0,0,0,0)', opacity: isSupported ? 1 : 0.5 }}>
-      <TouchableOpacity style={styles.listItemLeft} onPress={() => { onPress(item, index) }} onLongPress={() => { onLongPress(item, index) }}>
+      <TouchableOpacity
+        style={styles.listItemLeft}
+        onPress={() => { onPress(item, index) }}
+        onLongPress={() => { onLongPress(item, index) }}
+        accessibilityRole="button"
+        accessibilityLabel={singer ? `${item.name}, ${singer}` : item.name}
+        accessibilityState={{ selected: active || isSelected }}
+      >
         {
           active
-            ? <Icon style={styles.sn} name="play-outline" size={13} color={theme['c-primary-font']} />
-            : <Text style={styles.sn} size={13} color={theme['c-300']}>{index + 1}</Text>
+            ? <Icon style={styles.sn} name="play-outline" size={13} color={activeColor} />
+            : <Text style={styles.sn} size={13} color={secondaryColor}>{index + 1}</Text>
         }
         <View style={styles.itemInfo}>
           {/* <View style={styles.listItemTitle}> */}
-          <Text color={active ? theme['c-primary-font'] : theme['c-font']} numberOfLines={1}>{item.name}</Text>
+          <Text color={active ? activeColor : theme['c-font']} numberOfLines={1}>{item.name}</Text>
           {/* </View> */}
           <View style={styles.listItemSingle}>
             <Badge>{preferred.source.toUpperCase()}</Badge>
-            <Text style={styles.listItemSingleText} size={11} color={active ? theme['c-primary-alpha-200'] : theme['c-500']} numberOfLines={1}>
+            <Text style={styles.listItemSingleText} size={11} color={active ? activeColor : secondaryColor} numberOfLines={1}>
               {singer}
             </Text>
           </View>
         </View>
         {
           isShowInterval ? (
-            <Text size={12} color={active ? theme['c-primary-alpha-400'] : theme['c-250']} numberOfLines={1}>{item.interval}</Text>
+            <Text size={12} color={active ? activeColor : secondaryColor} numberOfLines={1}>{item.interval}</Text>
           ) : null
         }
       </TouchableOpacity>
       {/* <View style={styles.listItemRight}> */}
-      <TouchableOpacity onPress={handleShowMenu} ref={moreButtonRef} style={styles.moreButton}>
-        <Icon name="dots-vertical" style={{ color: theme['c-350'] }} size={12} />
+      <TouchableOpacity
+        onPress={handleShowMenu}
+        ref={moreButtonRef}
+        style={styles.moreButton}
+        hitSlop={MORE_BTN_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={`${item.name}, ${t('more_options')}`}
+      >
+        <Icon name="dots-vertical" color={secondaryColor} size={16} />
       </TouchableOpacity>
       {/* </View> */}
     </View>

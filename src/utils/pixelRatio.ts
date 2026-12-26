@@ -22,7 +22,6 @@ if (screenW > screenH) {
   screenW = screenH
   screenH = temp
 }
-let fontScale = PixelRatio.getFontScale()
 let pixelRatio = PixelRatio.get()
 // 根据dp获取屏幕的px
 let screenPxW = PixelRatio.getPixelSizeForLayoutSize(screenW)
@@ -46,7 +45,7 @@ export function getTextSize(size: number) {
   let scaleHeight = screenH / designHeight
   // console.log(scaleWidth, scaleHeight)
   let scale = Math.min(scaleWidth, scaleHeight, 1.3)
-  size = Math.floor(size * scale / fontScale)
+  size = Math.floor(size * scale)
   // console.log(size)
   return size
 }

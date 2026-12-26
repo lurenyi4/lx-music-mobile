@@ -14,8 +14,10 @@ import CommentBtn from './CommentBtn'
 import Btn from './Btn'
 import SettingPopup, { type SettingPopupType } from '../../components/SettingPopup'
 import DesktopLyricBtn from './DesktopLyricBtn'
+import { useI18n } from '@/lang'
 
 export const HEADER_HEIGHT = scaleSizeH(_HEADER_HEIGHT)
+const BTN_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 }
 
 const Title = () => {
   const theme = useTheme()
@@ -24,14 +26,15 @@ const Title = () => {
 
   return (
     <View style={styles.titleContent}>
-      <Text numberOfLines={1} style={styles.title} size={14}>{musicInfo.name}</Text>
-      <Text numberOfLines={1} style={styles.title} size={12} color={theme['c-font-label']}>{musicInfo.singer}</Text>
+      <Text numberOfLines={1} style={styles.title} size={14} maxFontSizeMultiplier={1.15}>{musicInfo.name}</Text>
+      <Text numberOfLines={1} style={styles.title} size={12} color={theme['c-font-label']} maxFontSizeMultiplier={1.15}>{musicInfo.singer}</Text>
     </View>
   )
 }
 
 export default memo(() => {
   const popupRef = useRef<SettingPopupType>(null)
+  const t = useI18n()
 
   const back = () => {
     void pop(commonState.componentIds.playDetail!)
@@ -41,15 +44,21 @@ export default memo(() => {
   }
 
   return (
-    <View style={{ height: HEADER_HEIGHT }} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}>
+    <View style={{ minHeight: HEADER_HEIGHT }} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_header}>
       <View style={styles.container}>
-        <TouchableOpacity onPress={back} style={{ ...styles.button, width: HEADER_HEIGHT }}>
+        <TouchableOpacity
+          onPress={back}
+          style={{ ...styles.button, width: HEADER_HEIGHT, minHeight: HEADER_HEIGHT }}
+          hitSlop={BTN_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={t('back')}
+        >
           <Icon name="chevron-left" size={18} />
         </TouchableOpacity>
         <Title />
         <DesktopLyricBtn />
         <CommentBtn />
-        <Btn icon="slider" onPress={showSetting} />
+        <Btn icon="slider" onPress={showSetting} accessibilityLabel={t('play_detail_setting_title')} />
       </View>
       <SettingPopup ref={popupRef} position="left" direction="horizontal" />
     </View>
@@ -63,12 +72,13 @@ const styles = StyleSheet.create({
     // backgroundColor: '#ccc',
     flexDirection: 'row',
     // justifyContent: 'center',
-    height: '100%',
+    minHeight: HEADER_HEIGHT,
+    alignItems: 'center',
   },
   button: {
     justifyContent: 'center',
     alignItems: 'center',
-    height: '100%',
+    alignSelf: 'stretch',
     flex: 0,
   },
   titleContent: {

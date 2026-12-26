@@ -37,27 +37,20 @@ export default memo(() => {
     toast(t(modeName))
   }
 
-  const playModeIcon = useMemo(() => {
-    let playModeIcon = null
+  const { playModeIcon, playModeName } = useMemo(() => {
     switch (togglePlayMethod) {
       case MUSIC_TOGGLE_MODE.listLoop:
-        playModeIcon = 'list-loop'
-        break
+        return { playModeIcon: 'list-loop', playModeName: 'play_list_loop' as const }
       case MUSIC_TOGGLE_MODE.random:
-        playModeIcon = 'list-random'
-        break
+        return { playModeIcon: 'list-random', playModeName: 'play_list_random' as const }
       case MUSIC_TOGGLE_MODE.list:
-        playModeIcon = 'list-order'
-        break
+        return { playModeIcon: 'list-order', playModeName: 'play_list_order' as const }
       case MUSIC_TOGGLE_MODE.singleLoop:
-        playModeIcon = 'single-loop'
-        break
+        return { playModeIcon: 'single-loop', playModeName: 'play_single_loop' as const }
       default:
-        playModeIcon = 'single'
-        break
+        return { playModeIcon: 'single', playModeName: 'play_single' as const }
     }
-    return playModeIcon
   }, [togglePlayMethod])
 
-  return <Btn icon={playModeIcon} onPress={toggleNextPlayMode} />
+  return <Btn icon={playModeIcon} onPress={toggleNextPlayMode} accessibilityLabel={t(playModeName)} />
 })

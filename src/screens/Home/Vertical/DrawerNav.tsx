@@ -80,19 +80,33 @@ const MenuItem = ({ id, icon, onPress }: {
   const t = useI18n()
   const activeId = useNavActiveId()
   const theme = useTheme()
+  const selected = activeId == id
+  const label = t(id)
 
-  return activeId == id
-    ? <View style={styles.menuItem}>
+  return selected
+    ? <View
+        style={styles.menuItem}
+        accessible
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: true }}
+      >
         <View style={styles.iconContent}>
-          <Icon name={icon} size={20} color={theme['c-primary-font-active']} />
+          <Icon name={icon} size={20} color={theme['c-primary-dark-500']} />
         </View>
-        <Text style={styles.text} color={theme['c-primary-font']}>{t(id)}</Text>
+        <Text style={styles.text} color={theme['c-primary-dark-500']}>{label}</Text>
       </View>
-    : <TouchableOpacity style={styles.menuItem} onPress={() => { onPress(id) }}>
+    : <TouchableOpacity
+        style={styles.menuItem}
+        onPress={() => { onPress(id) }}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: false }}
+      >
         <View style={styles.iconContent}>
           <Icon name={icon} size={20} color={theme['c-font-label']} />
         </View>
-        <Text style={styles.text}>{t(id)}</Text>
+        <Text style={styles.text}>{label}</Text>
       </TouchableOpacity>
 }
 

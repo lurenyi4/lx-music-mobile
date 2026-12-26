@@ -2,7 +2,15 @@ import { useEffect, useRef } from 'react'
 import { filterList, getHotComment } from './utils'
 import music from '@/utils/musicSdk'
 import List, { type ListType } from './components/List'
+import { requestMsg } from '@/utils/message'
+
 const limit = 15
+const CANCEL_REQUEST_MESSAGE = '取消请求'
+const isCancelError = (err: unknown): boolean => {
+  if (!err || typeof err !== 'object') return false
+  const { name, message } = err as { name?: string, message?: string }
+  return name === 'AbortError' || message === CANCEL_REQUEST_MESSAGE || message === requestMsg.cancelRequest
+}
 
 export default ({ musicInfo, onUpdateTotal }: {
   musicInfo: LX.Music.MusicInfoOnline
@@ -24,7 +32,7 @@ export default ({ musicInfo, onUpdateTotal }: {
       return commentInfo
     }).catch(async err => {
       console.log(err)
-      if (err.message != '取消请求') {
+      if (!isCancelError(err)) {
         listInfo.current.isLoading = false
         // setIsLoading(false)
         listInfo.current.isLoadError = true

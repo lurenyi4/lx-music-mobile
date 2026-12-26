@@ -20,6 +20,8 @@ const headerComponents: Partial<Record<CommonState['navActiveId'], React.ReactNo
 }
 
 
+const BTN_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 }
+
 // const LeftTitle = () => {
 //   const id = useNavActiveId()
 //   const t = useI18n()
@@ -43,10 +45,21 @@ const LeftHeader = () => {
       paddingTop: statusBarHeight,
     }}>
       <View style={styles.left}>
-        <TouchableOpacity style={styles.btn} onPress={openMenu}>
+        <TouchableOpacity
+          style={styles.btn}
+          onPress={openMenu}
+          hitSlop={BTN_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={t('nav_menu')}
+        >
           <Icon color={theme['c-font']} name="menu" size={18} />
         </TouchableOpacity>
-        <TouchableOpacity style={styles.titleBtn} onPress={openMenu}>
+        <TouchableOpacity
+          style={styles.titleBtn}
+          onPress={openMenu}
+          accessibilityRole="button"
+          accessibilityLabel={t(id)}
+        >
           <Text style={styles.leftTitle} size={18}>{t(id)}</Text>
         </TouchableOpacity>
       </View>
@@ -82,12 +95,23 @@ const RightHeader = () => {
       paddingTop: statusBarHeight,
     }}>
       <View style={styles.left}>
-        <TouchableOpacity style={styles.titleBtn} onPress={openMenu}>
+        <TouchableOpacity
+          style={styles.titleBtn}
+          onPress={openMenu}
+          accessibilityRole="button"
+          accessibilityLabel={t(id)}
+        >
           <Text style={styles.rightTitle} size={18}>{t(id)}</Text>
         </TouchableOpacity>
       </View>
       {headerComponents[id] ?? null}
-      <TouchableOpacity style={styles.btn} onPress={openMenu}>
+      <TouchableOpacity
+        style={styles.btn}
+        onPress={openMenu}
+        hitSlop={BTN_HIT_SLOP}
+        accessibilityRole="button"
+        accessibilityLabel={t('nav_menu')}
+      >
         <Icon color={theme['c-font']} name="menu" size={18} />
       </TouchableOpacity>
       {/* <TouchableOpacity style={styles.btn} onPress={openSetting}>

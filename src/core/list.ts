@@ -176,7 +176,7 @@ export const setUserList = (lists: LX.List.UserListInfo[]) => {
  * @param list
  */
 export const setTempList = async(id: string, list: LX.Music.MusicInfoOnline[]) => {
-  await overwriteListMusics(LIST_IDS.TEMP, list)
+  await overwriteListMusics(LIST_IDS.TEMP, list, listState.tempListMeta.id === id)
   listAction.setTempListMeta({ id })
 }
 

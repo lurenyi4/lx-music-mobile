@@ -8,8 +8,10 @@ import { LIST_IDS, NAV_SHEAR_NATIVE_IDS } from '@/config/constant'
 import Image from '@/components/common/Image'
 import { useCallback } from 'react'
 import { setLoadErrorPicUrl, setMusicInfo } from '@/core/player/playInfo'
+import { useI18n } from '@/lang'
 
 const PIC_HEIGHT = scaleSizeH(46)
+const PIC_HIT_SLOP = { top: 4, bottom: 4, left: 4, right: 4 }
 
 const styles = StyleSheet.create({
   image: {
@@ -21,6 +23,7 @@ const styles = StyleSheet.create({
 
 export default ({ isHome }: { isHome: boolean }) => {
   const musicInfo = usePlayerMusicInfo()
+  const t = useI18n()
   const handlePress = () => {
     // console.log('')
     // console.log(playMusicInfo)
@@ -45,7 +48,14 @@ export default ({ isHome }: { isHome: boolean }) => {
   }, [])
 
   return (
-    <TouchableOpacity onLongPress={handleLongPress} onPress={handlePress} activeOpacity={0.7} >
+    <TouchableOpacity
+      onLongPress={handleLongPress}
+      onPress={handlePress}
+      activeOpacity={0.7}
+      hitSlop={PIC_HIT_SLOP}
+      accessibilityRole="button"
+      accessibilityLabel={musicInfo.name ? `${musicInfo.name} - ${t('play_detail_open')}` : t('play_detail_open')}
+    >
       <Image url={musicInfo.pic} nativeID={NAV_SHEAR_NATIVE_IDS.playDetail_pic} style={styles.image} onError={handleError} />
     </TouchableOpacity>
   )

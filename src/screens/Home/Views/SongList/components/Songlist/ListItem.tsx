@@ -24,18 +24,20 @@ export default memo(({ item, index, width, showSource, onPress }: {
   return (
     item.source
       ? (
-          <View style={{ ...styles.listItem, width: itemWidth }}>
+          <TouchableOpacity
+            style={{ ...styles.listItem, width: itemWidth }}
+            activeOpacity={0.5}
+            onPress={handlePress}
+            accessibilityRole="button"
+            accessibilityLabel={item.name}
+          >
             <View style={{ ...styles.listItemImg, backgroundColor: theme['c-content-background'] }}>
-              <TouchableOpacity activeOpacity={0.5} onPress={handlePress}>
-                <Image url={item.img} nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`} style={{ width: itemWidth, height: itemWidth, borderRadius: 4 }} />
-                { showSource ? <Text style={styles.sourceLabel} size={9} color="#fff" >{item.source}</Text> : null }
-              </TouchableOpacity>
+              <Image url={item.img} nativeID={`${NAV_SHEAR_NATIVE_IDS.songlistDetail_pic}_from_${item.id}`} style={{ width: itemWidth, height: itemWidth, borderRadius: 4 }} />
+              { showSource ? <Text style={styles.sourceLabel} size={9} color="#fff" >{item.source}</Text> : null }
             </View>
-            <TouchableOpacity activeOpacity={0.5} onPress={handlePress}>
-              <Text style={styles.listItemTitle} numberOfLines={ 2 }>{item.name}</Text>
-            </TouchableOpacity>
+            <Text style={styles.listItemTitle} numberOfLines={ 2 }>{item.name}</Text>
             {/* <Text>{JSON.stringify(item)}</Text> */}
-          </View>
+          </TouchableOpacity>
         )
       : <View style={{ ...styles.listItem, width: itemWidth }} />
   )
@@ -74,7 +76,7 @@ const styles = createStyle({
     top: 0,
     right: 0,
     borderBottomLeftRadius: 3,
-    backgroundColor: 'rgba(0, 0, 0, 0.3)',
+    backgroundColor: 'rgba(0, 0, 0, 0.65)',
   },
   listItemTitle: {
     fontSize: 12,

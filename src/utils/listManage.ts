@@ -10,6 +10,11 @@ import {
 } from '@/utils/data'
 import { arrPush, arrPushByPosition, arrUnshift } from '@/utils/common'
 import { LIST_IDS } from '@/config/constant'
+import {
+  mergeVersionPreferenceItem,
+  mergeVersionPreferences,
+  resolveRemoteVersionUpdate,
+} from '@/utils/musicVersion'
 
 export const userLists: LX.List.UserListInfo[] = []
 export const allMusicList = new Map<string, LX.Music.MusicInfo[]>()
@@ -34,23 +39,24 @@ const createUserList = ({
   source,
   sourceListId,
   locationUpdateTime,
+  cover,
+  desc,
+  author,
 }: LX.List.UserListInfo, position: number) => {
+  const newList: LX.List.UserListInfo = {
+    name,
+    id,
+    source,
+    sourceListId,
+    locationUpdateTime,
+  }
+  if (cover !== undefined) newList.cover = cover
+  if (desc !== undefined) newList.desc = desc
+  if (author !== undefined) newList.author = author
   if (position < 0 || position >= userLists.length) {
-    userLists.push({
-      name,
-      id,
-      source,
-      sourceListId,
-      locationUpdateTime,
-    })
+    userLists.push(newList)
   } else {
-    userLists.splice(position, 0, {
-      name,
-      id,
-      source,
-      sourceListId,
-      locationUpdateTime,
-    })
+    userLists.splice(position, 0, newList)
   }
 }
 
@@ -61,6 +67,9 @@ const updateList = ({
   sourceListId,
   // meta,
   locationUpdateTime,
+  cover,
+  desc,
+  author,
 }: LX.List.UserListInfo & { meta?: { id?: string } }) => {
   let index
   switch (id) {
@@ -70,11 +79,16 @@ const updateList = ({
     case LIST_IDS.TEMP:
     //   tempList.meta = meta ?? {}
       // break
-    default:
+    default: {
       index = userLists.findIndex(l => l.id == id)
       if (index < 0) return
-      userLists.splice(index, 1, { ...userLists[index], name, source, sourceListId, locationUpdateTime })
+      const nextList: LX.List.UserListInfo = { ...userLists[index], name, source, sourceListId, locationUpdateTime }
+      if (cover !== undefined) nextList.cover = cover
+      if (desc !== undefined) nextList.desc = desc
+      if (author !== undefined) nextList.author = author
+      userLists.splice(index, 1, nextList)
       break
+    }
   }
 }
 
@@ -136,13 +150,8 @@ export const listDataOverwrite = ({ defaultList, loveList, userList, tempList }:
   return updatedListIds
 }
 
-export const userListCreate = ({ name, id, source, sourceListId, position, locationUpdateTime }: {
-  name: string
-  id: string
-  source?: LX.OnlineSource
-  sourceListId?: string
+export const userListCreate = ({ name, id, source, sourceListId, position, locationUpdateTime, cover, desc, author }: LX.List.UserListInfo & {
   position: number
-  locationUpdateTime: number | null
 }) => {
   if (userLists.some(item => item.id == id)) return
   const newList: LX.List.UserListInfo = {
@@ -152,6 +161,9 @@ export const userListCreate = ({ name, id, source, sourceListId, position, locat
     sourceListId,
     locationUpdateTime,
   }
+  if (cover !== undefined) newList.cover = cover
+  if (desc !== undefined) newList.desc = desc
+  if (author !== undefined) newList.author = author
   createUserList(newList, position)
 }
 
@@ -212,8 +224,11 @@ export const getListMusics = async(listId: string): Promise<LX.Music.MusicInfo[]
   return setMusicList(listId, list)
 }
 
-export const listMusicOverwrite = async(listId: string, musicInfos: LX.Music.MusicInfo[]): Promise<string[]> => {
-  setMusicList(listId, musicInfos)
+export const listMusicOverwrite = async(listId: string, musicInfos: LX.Music.MusicInfo[], preserveVersionPreference: boolean = false): Promise<string[]> => {
+  const effectiveMusicInfos = preserveVersionPreference
+    ? mergeVersionPreferences(musicInfos, await getListMusics(listId))
+    : musicInfos
+  setMusicList(listId, effectiveMusicInfos)
   return [listId]
 }
 
@@ -262,25 +277,41 @@ export const listMusicMove = async(fromId: string, toId: string, musicInfos: LX.
   ]
 }
 
-export const listMusicUpdateInfo = async(musicInfos: LX.List.ListActionMusicUpdate): Promise<string[]> => {
+export const listMusicUpdate = async(
+  musicInfos: LX.List.ListActionMusicUpdate,
+  isRemote: boolean = false,
+): Promise<{ changedIds: string[], effectiveUpdates: LX.List.ListActionMusicUpdate }> => {
   const updateListIds = new Set<string>()
+  const effectiveUpdates: LX.List.ListActionMusicUpdate = []
   for (const { id, musicInfo } of musicInfos) {
     const targetList = await getListMusics(id)
     if (!targetList.length) continue
     const index = targetList.findIndex(l => l.id == musicInfo.id)
     if (index < 0) continue
-    const info: LX.Music.MusicInfo = { ...targetList[index] }
+    const existing = targetList[index]
+    const resolved = isRemote
+      ? resolveRemoteVersionUpdate(musicInfo, existing)
+      : mergeVersionPreferenceItem(musicInfo, existing)
+    const info: LX.Music.MusicInfo = { ...existing }
     Object.assign(info, {
-      name: musicInfo.name,
-      singer: musicInfo.singer,
-      source: musicInfo.source,
-      interval: musicInfo.interval,
-      meta: musicInfo.meta,
+      name: resolved.name,
+      singer: resolved.singer,
+      source: resolved.source,
+      interval: resolved.interval,
+      meta: resolved.meta,
     })
     targetList.splice(index, 1, info)
     updateListIds.add(id)
+    effectiveUpdates.push({ id, musicInfo: info })
   }
-  return Array.from(updateListIds)
+  return {
+    changedIds: Array.from(updateListIds),
+    effectiveUpdates,
+  }
+}
+
+export const listMusicUpdateInfo = async(musicInfos: LX.List.ListActionMusicUpdate, isRemote: boolean = false): Promise<string[]> => {
+  return (await listMusicUpdate(musicInfos, isRemote)).changedIds
 }
 
 

@@ -23,6 +23,12 @@ declare namespace LX {
       albumName: string // 歌曲专辑名称
       picUrl?: string | null // 歌曲图片链接
       toggleMusicInfo?: MusicInfoOnline | null
+      /** Explicit user choice; automatic fallback must never modify it. */
+      manualVersionPinned?: boolean
+      /** Monotonic safe-integer ms timestamp of explicit manual version confirmation. */
+      manualVersionUpdatedAt?: number
+      /** Download-task-only bound recording (never treated as manual version preference). */
+      downloadBoundMusicInfo?: MusicInfoOnline | null
     }
 
     interface MusicInfoMeta_online extends MusicInfoMetaBase {

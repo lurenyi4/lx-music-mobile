@@ -12,7 +12,7 @@ import {
   listMusicAdd,
   listMusicMove,
   listMusicRemove,
-  listMusicUpdateInfo,
+  listMusicUpdate,
   listMusicUpdatePosition,
   listMusicClear,
   allMusicList,
@@ -152,11 +152,13 @@ export class ListEvent extends Event {
    * @param listId 列表id
    * @param musicInfos 音乐信息
    * @param isRemote 是否属于远程操作
+   * @param preserveVersionPreference 是否按歌曲id保留已有换源偏好
    */
-  async list_music_overwrite(listId: string, musicInfos: LX.Music.MusicInfo[], isRemote: boolean = false) {
-    const changedIds = await listMusicOverwrite(listId, musicInfos)
+  async list_music_overwrite(listId: string, musicInfos: LX.Music.MusicInfo[], isRemote: boolean = false, preserveVersionPreference: boolean = false) {
+    const changedIds = await listMusicOverwrite(listId, musicInfos, preserveVersionPreference)
+    const effectiveMusicInfos = allMusicList.get(listId) ?? musicInfos
     await checkUpdateList(changedIds)
-    this.emit('list_music_overwrite', listId, musicInfos, isRemote)
+    this.emit('list_music_overwrite', listId, effectiveMusicInfos, isRemote, preserveVersionPreference)
   }
 
   /**
@@ -206,9 +208,11 @@ export class ListEvent extends Event {
    * @param isRemote 是否属于远程操作
    */
   async list_music_update(musicInfos: LX.List.ListActionMusicUpdate, isRemote: boolean = false) {
-    const changedIds = await listMusicUpdateInfo(musicInfos)
+    const { changedIds, effectiveUpdates } = await listMusicUpdate(musicInfos, isRemote)
     await checkUpdateList(changedIds)
-    this.emit('list_music_update', musicInfos, isRemote)
+    if (effectiveUpdates.length) {
+      this.emit('list_music_update', effectiveUpdates, isRemote)
+    }
   }
 
   /**

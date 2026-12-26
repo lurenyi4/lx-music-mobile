@@ -3,13 +3,16 @@ import { getListMusics } from '@/core/list'
 import { userLists } from '@/utils/listManage'
 
 // 构建列表信息对象，用于统一字段位置顺序
-export const buildUserListInfoFull = ({ id, name, source, sourceListId, list, locationUpdateTime }: LX.List.UserListInfoFull) => {
+export const buildUserListInfoFull = ({ id, name, source, sourceListId, list, locationUpdateTime, cover, desc, author }: LX.List.UserListInfoFull) => {
   return {
     id,
     name,
     source,
     sourceListId,
     locationUpdateTime,
+    cover,
+    desc,
+    author,
     list,
   }
 }
@@ -55,9 +58,14 @@ export const registerListActionEvent = (sendListAction: (action: LX.Sync.List.Ac
     if (isRemote) return
     await sendListAction({ action: 'list_update_position', data: { position, ids } })
   }
-  const list_music_overwrite = async(listId: string, musicInfos: LX.Music.MusicInfo[], isRemote: boolean = false) => {
+  const list_music_overwrite = async(listId: string, musicInfos: LX.Music.MusicInfo[], isRemote: boolean = false, preserveVersionPreference: boolean = false) => {
     if (isRemote || listId == LIST_IDS.TEMP) return
-    await sendListAction({ action: 'list_music_overwrite', data: { listId, musicInfos } })
+    await sendListAction({
+      action: 'list_music_overwrite',
+      data: preserveVersionPreference
+        ? { listId, musicInfos, preserveVersionPreference }
+        : { listId, musicInfos },
+    })
   }
   const list_music_add = async(id: string, musicInfos: LX.Music.MusicInfo[], addMusicLocationType: LX.AddMusicLocationType, isRemote: boolean = false) => {
     if (isRemote) return
@@ -147,7 +155,7 @@ export const handleRemoteListAction = async({ action, data }: LX.Sync.List.Actio
       await global.list_event.list_music_update_position(data.listId, data.position, data.ids, true)
       break
     case 'list_music_overwrite':
-      await global.list_event.list_music_overwrite(data.listId, data.musicInfos, true)
+      await global.list_event.list_music_overwrite(data.listId, data.musicInfos, true, data.preserveVersionPreference ?? true)
       break
     case 'list_music_clear':
       await global.list_event.list_music_clear(data, true)

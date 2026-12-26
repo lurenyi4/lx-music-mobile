@@ -14,12 +14,12 @@ import { useBufferProgress } from '@/plugins/player'
 const PlayTimeCurrent = ({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
   // console.log(timeStr)
-  return <Text color={theme['c-500']}>{timeStr}</Text>
+  return <Text color={theme['c-font-label']} maxFontSizeMultiplier={1.15}>{timeStr}</Text>
 }
 
 const PlayTimeMax = memo(({ timeStr }: { timeStr: string }) => {
   const theme = useTheme()
-  return <Text color={theme['c-500']}>{timeStr}</Text>
+  return <Text color={theme['c-font-label']} maxFontSizeMultiplier={1.15}>{timeStr}</Text>
 })
 
 export default () => {
@@ -33,9 +33,13 @@ export default () => {
       <View style={styles.status} >
         <Status />
       </View>
-      <View style={{ flexGrow: 0, flexShrink: 0, flexDirection: 'row' }} >
+      <View
+        style={{ flexGrow: 0, flexShrink: 0, flexDirection: 'row' }}
+        accessible
+        accessibilityLabel={`${nowPlayTimeStr} / ${maxPlayTimeStr}`}
+      >
         <PlayTimeCurrent timeStr={nowPlayTimeStr} />
-        <Text color={theme['c-500']}> / </Text>
+        <Text color={theme['c-font-label']} maxFontSizeMultiplier={1.15}> / </Text>
         <PlayTimeMax timeStr={maxPlayTimeStr} />
       </View>
       <View style={[StyleSheet.absoluteFill, styles.progress]}><Progress progress={progress} duration={maxPlayTime} buffered={buffered} /></View>
@@ -48,7 +52,7 @@ const styles = createStyle({
   container: {
     // marginLeft: 15,
     marginVertical: 5,
-    height: 26,
+    minHeight: 26,
     // flex: 1,
     paddingVertical: 2,
     paddingHorizontal: 5,

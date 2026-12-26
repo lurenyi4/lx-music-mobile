@@ -81,8 +81,8 @@ export const updateListMusicPosition = async(listId: string, position: number, i
 /**
  * 覆盖列表内的歌曲
  */
-export const overwriteListMusics = async(listId: string, musicInfos: LX.Music.MusicInfo[]) => {
-  await global.list_event.list_music_overwrite(listId, musicInfos)
+export const overwriteListMusics = async(listId: string, musicInfos: LX.Music.MusicInfo[], preserveVersionPreference: boolean = false) => {
+  await global.list_event.list_music_overwrite(listId, musicInfos, false, preserveVersionPreference)
 }
 
 /**
@@ -113,6 +113,9 @@ export const overwriteList = async(listInfoFull: LX.List.MyDefaultListInfoFull |
           source: userListInfo.source,
           sourceListId: userListInfo.sourceListId,
           locationUpdateTime: userListInfo.locationUpdateTime,
+          ...(userListInfo.cover !== undefined ? { cover: userListInfo.cover } : {}),
+          ...(userListInfo.desc !== undefined ? { desc: userListInfo.desc } : {}),
+          ...(userListInfo.author !== undefined ? { author: userListInfo.author } : {}),
         },
       ])
       break
@@ -167,7 +170,7 @@ export const setUserList = (lists: LX.List.UserListInfo[]) => {
  * @param list
  */
 export const setTempList = async(id: string, list: LX.Music.MusicInfoOnline[]) => {
-  await overwriteListMusics(LIST_IDS.TEMP, list)
+  await overwriteListMusics(LIST_IDS.TEMP, list, listState.tempListMeta.id === id)
   listAction.setTempListMeta({ id })
 }
 

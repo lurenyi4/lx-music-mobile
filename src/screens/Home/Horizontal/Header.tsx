@@ -34,11 +34,11 @@ const LeftHeader = () => {
   return (
     <View style={{
       ...styles.container,
-      height: scaleSizeH(HEADER_HEIGHT) + statusBarHeight,
+      minHeight: scaleSizeH(HEADER_HEIGHT) + statusBarHeight,
       paddingTop: statusBarHeight,
     }}>
       <View style={styles.left}>
-        <Text style={styles.leftTitle} size={18}>{t(id)}</Text>
+        <Text style={styles.leftTitle} size={18} maxFontSizeMultiplier={1.2} accessibilityRole="header">{t(id)}</Text>
       </View>
       {headerComponents[id] ?? null}
 
@@ -64,11 +64,11 @@ const RightHeader = () => {
   return (
     <View style={{
       ...styles.container,
-      height: scaleSizeH(HEADER_HEIGHT) + statusBarHeight,
+      minHeight: scaleSizeH(HEADER_HEIGHT) + statusBarHeight,
       paddingTop: statusBarHeight,
     }}>
       <View style={styles.left}>
-        <Text style={styles.rightTitle} size={18}>{t(id)}</Text>
+        <Text style={styles.rightTitle} size={18} maxFontSizeMultiplier={1.2} accessibilityRole="header">{t(id)}</Text>
       </View>
       {headerComponents[id] ?? null}
       {/* <TouchableOpacity style={styles.btn} onPress={openSetting}>
@@ -110,7 +110,6 @@ const styles = createStyle({
     flexDirection: 'row',
     paddingLeft: 5,
     alignItems: 'center',
-    height: '100%',
     // backgroundColor: 'rgba(0,0,0,0.1)',
   },
   btn: {

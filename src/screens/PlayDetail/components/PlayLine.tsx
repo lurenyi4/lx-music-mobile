@@ -7,6 +7,7 @@ import { useTheme } from '@/store/theme/hook'
 import { BorderWidths } from '@/theme'
 import { formatPlayTime2 } from '@/utils'
 import { Icon } from '@/components/common/Icon'
+import { useI18n } from '@/lang'
 
 
 export interface PlayLineType {
@@ -21,9 +22,11 @@ export interface PlayLineProps {
 }
 
 const ANIMATION_DURATION = 300
+const BTN_HIT_SLOP = { top: 12, bottom: 12, left: 12, right: 12 }
 
 export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => {
   const theme = useTheme()
+  const t = useI18n()
   const [scrollInfo, setScrollInfo] = useState<NativeSyntheticEvent<NativeScrollEvent>['nativeEvent'] | null>(null)
   const [listLayoutInfo, setListLayoutInfo] = useState<{ spaceHeight: number, lineHeights: number[] }>({ spaceHeight: 0, lineHeights: [] })
   const [lyricLines, setLyricLines] = useState<Lines>([])
@@ -82,10 +85,16 @@ export default forwardRef<PlayLineType, PlayLineProps>(({ onPlayLine }, ref) => 
   const timeLabel = formatPlayTime2(time / 1000)
   return (
     <Animated.View style={{ ...styles.playLine, opacity: opsAnim }}>
-      <Text style={styles.label} color={theme['c-primary-font']} size={13}>{timeLabel}</Text>
+      <Text style={styles.label} color={theme['c-primary-dark-500']} size={13}>{timeLabel}</Text>
       <View style={styles.lineContent}>
         <View style={{ ...styles.line, borderBottomColor: theme['c-primary-alpha-700'] }} />
-        <TouchableOpacity style={styles.button} onPress={handlePlayLine}>
+        <TouchableOpacity
+          style={styles.button}
+          onPress={handlePlayLine}
+          hitSlop={BTN_HIT_SLOP}
+          accessibilityRole="button"
+          accessibilityLabel={`${t('play')} ${timeLabel}`}
+        >
           <Icon name="play" color={theme['c-button-font']} size={18} />
         </TouchableOpacity>
       </View>

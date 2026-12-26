@@ -251,6 +251,7 @@ public class QuickJS {
     return callJS(params);
   }
   public Object callJS(Object[] params) {
+    if (this.jsContext == null) return null;
     try {
       return this.jsContext.getGlobalObject().getJSFunction("__lx_native__").call(params);
     } catch (Exception e) {

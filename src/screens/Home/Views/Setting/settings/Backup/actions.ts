@@ -174,14 +174,16 @@ const applyImportedSettingData = async(
 
 const applyExtendedBackupPayload = async(configData: any): Promise<{ apiSource?: string, apiSourceBackups?: string[] } | undefined> => {
   let remappedApi: { apiSource?: string, apiSourceBackups?: string[] } | undefined
-  if (Array.isArray(configData.userApis) && configData.userApis.length) {
-    const selection: PortableUserApiSelection | undefined = configData.apiSourceRefs && typeof configData.apiSourceRefs === 'object'
+  const incomingApis = Array.isArray(configData.userApis) ? configData.userApis as PortableUserApiItem[] : []
+  const hasRefs = configData.apiSourceRefs != null && typeof configData.apiSourceRefs === 'object'
+  if (incomingApis.length || hasRefs) {
+    const selection: PortableUserApiSelection | undefined = hasRefs
       ? {
           primaryHash: typeof configData.apiSourceRefs.primaryHash === 'string' ? configData.apiSourceRefs.primaryHash : null,
           backupHashes: Array.isArray(configData.apiSourceRefs.backupHashes) ? configData.apiSourceRefs.backupHashes : [],
         }
       : undefined
-    remappedApi = await importPortableUserApis(configData.userApis as PortableUserApiItem[], selection, 'merge')
+    remappedApi = await importPortableUserApis(incomingApis, selection, 'merge')
   }
   const dislikeRules: unknown = configData.dislikeRules
   if (typeof dislikeRules === 'string') {

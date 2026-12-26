@@ -13,15 +13,18 @@ export default {
   sortList: [
     {
       name: '推荐',
-      id: -1,
+      tid: 'recommend',
+      id: '-1',
     },
     {
       name: '最热',
-      id: 3,
+      tid: 'hot',
+      id: '3',
     },
     {
       name: '最新',
-      id: 2,
+      tid: 'new',
+      id: '2',
     },
   ],
   regExps: {
@@ -218,10 +221,10 @@ export default {
     if (retryNum > 2) return Promise.reject(new Error('link try max num'))
 
     const requestObj_listDetailLink = httpFetch(link)
-    const { headers: { location }, statusCode } = await requestObj_listDetailLink.promise
+    const { headers, url, statusCode } = await requestObj_listDetailLink.promise
     // console.log(headers)
     if (statusCode > 400) return this.handleParseId(link, ++retryNum)
-    return location == null ? link : location
+    return headers?.location || url || link
   },
 
   async getListId(id) {

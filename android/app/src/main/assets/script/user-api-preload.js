@@ -493,14 +493,30 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         if (err) {
           callback(err, null, null)
         } else {
+          let respBody = resp.body
+          let respRaw = resp.raw
+          let respBytes = resp.bytes
+          if (binary === true || resp.__binaryBase64 === true) {
+            if (typeof respBody === 'string') {
+              respBody = respBody ? utils.buffer.from(respBody, 'base64') : new Uint8Array(0)
+            } else if (respBody && typeof respBody === 'object' && respBody.type === 'Buffer' && Array.isArray(respBody.data)) {
+              respBody = new Uint8Array(respBody.data)
+            } else if (Array.isArray(respBody)) {
+              respBody = new Uint8Array(respBody)
+            }
+            if (respBody instanceof Uint8Array) {
+              respRaw = respBody
+              if (typeof respBytes !== 'number') respBytes = respBody.length
+            }
+          }
           callback(err, {
             statusCode: resp.statusCode,
             statusMessage: resp.statusMessage,
             headers: resp.headers,
-            bytes: resp.bytes,
-            raw: resp.raw,
-            body: resp.body,
-          }, resp.body)
+            bytes: respBytes,
+            raw: respRaw,
+            body: respBody,
+          }, respBody)
         }
       })
 

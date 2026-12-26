@@ -47,9 +47,28 @@ export const PORTABLE_SETTING_KEYS = [
 export type PortableDirectKey = typeof PORTABLE_SETTING_KEYS[number]
 
 /** 跨平台规范化便携设置载荷（键按字典序排列，供 setting:1 同步与跨端备份共用）。 */
-export type PortableSetting = Partial<Pick<LX.AppSetting, PortableDirectKey>> & {
+export type PortableSetting = Omit<Partial<Pick<LX.AppSetting, PortableDirectKey>>, 'common.langId'> & {
+  'common.langId'?: string | null
   autoTheme?: boolean
   themeId?: string
+}
+
+const MOBILE_SUPPORTED_LANGS = new Set(['zh_cn', 'zh_tw', 'en_us'])
+
+/** 将本地或跨端语言标识转换为跨端规范格式（BCP-47 小写短横线，如 `zh-cn`），与桌面端保持字节级 MD5 对齐。 */
+export const toPortableLangId = (value: unknown): string | null | undefined => {
+  if (value === null) return null
+  if (typeof value !== 'string') return undefined
+  const normalized = value.trim().toLowerCase().replace(/_/g, '-')
+  return normalized || null
+}
+
+/** 将跨端/备份语言标识转换为移动版受支持的 locale（`zh_cn`/`zh_tw`/`en_us`），不受支持的语言返回 undefined 以安全跳过。 */
+export const toMobileLangId = (value: unknown): LX.AppSetting['common.langId'] | undefined => {
+  if (value === null) return null
+  if (typeof value !== 'string') return undefined
+  const normalized = value.trim().toLowerCase().replace(/-/g, '_')
+  return MOBILE_SUPPORTED_LANGS.has(normalized) ? (normalized as LX.AppSetting['common.langId']) : undefined
 }
 
 const DESKTOP_ONLY_MARKERS = [
@@ -101,12 +120,20 @@ const isValidValueForKey = (key: keyof LX.AppSetting, value: unknown): boolean =
 /** 从移动版 AppSetting 提取规范化、键排序的便携设置快照（用于跨端同步与 MD5 对比）。 */
 export const extractPortableSetting = (setting: LX.AppSetting): PortableSetting => {
   const raw: Record<string, any> = {}
-  raw.autoTheme = Boolean(setting['common.isAutoTheme'])
+  const isAutoTheme = Boolean(setting['common.isAutoTheme'])
+  raw.autoTheme = isAutoTheme
   for (const key of PORTABLE_SETTING_KEYS) {
-    if (setting[key] !== undefined) raw[key] = setting[key]
+    if (setting[key] === undefined) continue
+    if (key === 'common.langId') {
+      const portableLang = toPortableLangId(setting[key])
+      if (portableLang !== undefined) raw[key] = portableLang
+    } else {
+      raw[key] = setting[key]
+    }
   }
-  if (setting['theme.id'] && setting['theme.id'] !== 'auto') {
-    raw.themeId = setting['theme.id']
+  const resolvedThemeId = isAutoTheme ? setting['theme.lightId'] : setting['theme.id']
+  if (resolvedThemeId && resolvedThemeId !== 'auto') {
+    raw.themeId = resolvedThemeId
   }
   const sorted: Record<string, any> = {}
   for (const key of Object.keys(raw).sort()) {
@@ -124,6 +151,11 @@ export const applyPortableSettingToMobile = (
   for (const key of PORTABLE_SETTING_KEYS) {
     if (!Object.prototype.hasOwnProperty.call(portable, key)) continue
     const val = portable[key]
+    if (key === 'common.langId') {
+      const mobileLang = toMobileLangId(val)
+      if (mobileLang !== undefined) patch['common.langId'] = mobileLang
+      continue
+    }
     if (!isValidValueForKey(key, val)) continue
     patchRecord[key] = val
   }
@@ -163,6 +195,11 @@ export const adaptImportedSettingForMobile = (
       if (key === 'version' || key === 'common.isAgreePact') continue
       if (key === 'common.apiSource' || key === 'common.apiSourceBackups') continue
       if (sensitiveSet.has(k)) continue
+      if (key === 'common.langId') {
+        const mobileLang = toMobileLangId(val)
+        if (mobileLang !== undefined) patch['common.langId'] = mobileLang
+        continue
+      }
       if (!isValidValueForKey(key, val)) continue
       patchRecord[key] = Array.isArray(val) ? [...val] : val
     }
@@ -170,6 +207,11 @@ export const adaptImportedSettingForMobile = (
     for (const key of PORTABLE_SETTING_KEYS) {
       if (!Object.prototype.hasOwnProperty.call(sanitized, key)) continue
       const val = sanitized[key]
+      if (key === 'common.langId') {
+        const mobileLang = toMobileLangId(val)
+        if (mobileLang !== undefined) patch['common.langId'] = mobileLang
+        continue
+      }
       if (!isValidValueForKey(key, val)) continue
       patchRecord[key] = val
     }

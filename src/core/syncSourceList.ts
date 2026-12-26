@@ -24,7 +24,7 @@ export default async(targetListInfo: LX.List.UserListInfo) => {
   if (!targetListInfo.source || !targetListInfo.sourceListId) return
   const list = await fetchList(targetListInfo.id, targetListInfo.source, targetListInfo.sourceListId)
   // console.log(list)
-  void overwriteListMusics(targetListInfo.id, list, true)
+  await overwriteListMusics(targetListInfo.id, list, true)
   const now = Date.now()
   void setListUpdateTime(targetListInfo.id, now)
   // TODO

@@ -13,10 +13,12 @@ export default {
   sortList: [
     {
       name: '最新',
+      tid: 'new',
       id: 'new',
     },
     {
       name: '最热',
+      tid: 'hot',
       id: 'hot',
     },
   ],

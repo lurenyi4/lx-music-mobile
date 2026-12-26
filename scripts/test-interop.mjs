@@ -161,6 +161,7 @@ test('portableSetting: desktop setting_v2 adapts safely to mobile without unit c
   })
 
   assert.equal(patch['common.isAutoTheme'], true)
+  assert.equal(patch['common.langId'], 'zh_cn')
   assert.equal(patch['theme.id'], 'blue')
   assert.equal(patch['theme.darkId'], 'black')
   assert.equal(patch['player.playQuality'], 'flac')
@@ -175,18 +176,37 @@ test('portableSetting: desktop setting_v2 adapts safely to mobile without unit c
   assert.equal('desktopLyric.style.fontSize' in patch, false)
   assert.equal('sync.enable' in patch, false)
   assert.equal('ai.apiKey' in patch, false)
+
+  // Desktop-only locale (ko-kr) must be omitted instead of crashing mobile i18n
+  const koPatch = portableSetting.adaptImportedSettingForMobile({ ...desktopSetting, 'common.langId': 'ko-kr' })
+  assert.equal('common.langId' in koPatch, false)
 })
 
-test('portableSetting: extractPortableSetting returns deterministic sorted keys for cross-device MD5', () => {
-  const p1 = portableSetting.extractPortableSetting({ ...defaultSetting, 'common.isAutoTheme': true, 'player.playQuality': '320k' })
+test('portableSetting: extractPortableSetting returns deterministic sorted keys and canonical langId for cross-device MD5', () => {
+  const p1 = portableSetting.extractPortableSetting({
+    ...defaultSetting,
+    'common.langId': 'zh_cn',
+    'common.isAutoTheme': true,
+    'theme.id': 'pink',
+    'theme.lightId': 'blue',
+    'player.playQuality': '320k',
+  })
   const keys = Object.keys(p1)
   assert.deepEqual(keys, [...keys].sort())
+  assert.equal(p1['common.langId'], 'zh-cn')
   assert.equal(p1.autoTheme, true)
+  assert.equal(p1.themeId, 'blue')
   assert.equal(p1['player.playQuality'], '320k')
 
   const roundTrip = portableSetting.applyPortableSettingToMobile(p1)
+  assert.equal(roundTrip['common.langId'], 'zh_cn')
   assert.equal(roundTrip['common.isAutoTheme'], true)
+  assert.equal(roundTrip['theme.id'], 'blue')
   assert.equal(roundTrip['player.playQuality'], '320k')
+
+  const koSyncPatch = portableSetting.applyPortableSettingToMobile({ 'common.langId': 'ko-kr', 'player.volume': 0.5 })
+  assert.equal('common.langId' in koSyncPatch, false)
+  assert.equal(koSyncPatch['player.volume'], 0.5)
 })
 
 test('userApiPortable: decompresses desktop gz_ scripts, dedups by MD5, and remaps primary/backup hashes', () => {
@@ -305,6 +325,27 @@ test('musicVersion: preserves manual pins across playlist refresh and resolves t
   const resolved = musicVersion.resolveRemoteVersionUpdate(olderRemote, existingRow)
   assert.equal(resolved.meta.toggleMusicInfo.id, 'tx_456')
   assert.equal(resolved.meta.manualVersionUpdatedAt, 2000)
+
+  // Corrupted remote toggleMusicInfo with matching timestamp must NOT overwrite valid local pin
+  const invalidRemote = {
+    ...refreshedRow,
+    meta: {
+      ...refreshedRow.meta,
+      toggleMusicInfo: { id: 'kw_123', name: 'Bad Self Ref', singer: 'Artist A', source: 'kw', meta: {} },
+      manualVersionPinned: true,
+      manualVersionUpdatedAt: 2000,
+    },
+  }
+  const resolvedInvalid = musicVersion.resolveRemoteVersionUpdate(invalidRemote, existingRow)
+  assert.equal(resolvedInvalid.meta.toggleMusicInfo.id, 'tx_456')
+  assert.equal(resolvedInvalid.meta.manualVersionUpdatedAt, 2000)
+
+  // mergeManualVersionPrefsPayload produces deterministic sorted keys for cross-device MD5 parity
+  const { payload: mergedPrefs } = musicVersion.mergeManualVersionPrefsPayload(
+    { version: 1, records: { z_song: { toggleMusicInfo: null, updatedAt: 100 } } },
+    [{ ...existingRow, id: 'a_song' }],
+  )
+  assert.deepEqual(Object.keys(mergedPrefs.records), ['a_song', 'z_song'])
 })
 
 test('songListUrl & ytm parser/streamUtils: parses YTM & domestic playlist URLs and detects expired/PO-token URLs', () => {
@@ -362,13 +403,16 @@ test('listEvent buildUserListInfoFull: byte-identical JSON & MD5 parity with des
   })))
 })
 
-test('user-api-preload.js: supports ytm source, binary buffers, bytesToBase64, and zlib inflate/deflate', async() => {
+test('user-api-preload.js: supports ytm source, binary buffers/requests, bytesToBase64, and zlib inflate/deflate', async() => {
   const preloadSrc = fs.readFileSync(path.join(rootDir, 'android/app/src/main/assets/script/user-api-preload.js'), 'utf8')
   let initedPayload = null
+  const pendingNativeRequests = []
   const sandbox = {
     globalThis: null,
     __lx_native_call__: (key, action, data) => {
-      if (action === 'init') initedPayload = JSON.parse(data)
+      const parsed = JSON.parse(data)
+      if (action === 'init') initedPayload = parsed
+      if (action === 'request') pendingNativeRequests.push(parsed)
     },
     __lx_native_call__set_timeout: () => {},
     __lx_native_call__utils_str2b64: (s) => Buffer.from(s, 'utf8').toString('base64'),
@@ -405,6 +449,57 @@ test('user-api-preload.js: supports ytm source, binary buffers, bytesToBase64, a
   assert.ok(deflated.length > 0)
   const inflated = await sandbox.lx.utils.zlib.inflate(deflated)
   assert.equal(sandbox.lx.utils.buffer.bufToString(inflated, 'utf8'), 'hello lx music mobile')
+
+  // Verify lx.request(..., { binary: true }) decodes __binaryBase64 into Uint8Array usable by zlib.inflate
+  const compressedBuf = zlib.deflateSync(Buffer.from('binary-response-ok', 'utf8'))
+  const b64Result = await new Promise((resolve, reject) => {
+    sandbox.lx.request('https://example.com/bin', { method: 'get', binary: true }, (err, resp, body) => {
+      if (err) reject(err)
+      else resolve({ resp, body })
+    })
+    const req = pendingNativeRequests.pop()
+    sandbox.__lx_native__('test-key', 'response', JSON.stringify({
+      requestKey: req.requestKey,
+      error: null,
+      response: {
+        statusCode: 200,
+        statusMessage: 'OK',
+        headers: {},
+        body: compressedBuf.toString('base64'),
+        raw: compressedBuf.toString('base64'),
+        bytes: compressedBuf.length,
+        __binaryBase64: true,
+      },
+    }))
+  })
+  assert.ok(ArrayBuffer.isView(b64Result.body))
+  assert.equal(b64Result.resp.bytes, compressedBuf.length)
+  assert.deepEqual(Array.from(b64Result.resp.raw), Array.from(compressedBuf))
+  const inflatedResp = await sandbox.lx.utils.zlib.inflate(b64Result.body)
+  assert.equal(sandbox.lx.utils.buffer.bufToString(inflatedResp, 'utf8'), 'binary-response-ok')
+
+  // Also verify backward compatibility with legacy JSON-serialized Buffer ({ type: 'Buffer', data: [...] })
+  const legacyResult = await new Promise((resolve, reject) => {
+    sandbox.lx.request('https://example.com/bin2', { method: 'get', binary: true }, (err, resp, body) => {
+      if (err) reject(err)
+      else resolve({ resp, body })
+    })
+    const req = pendingNativeRequests.pop()
+    sandbox.__lx_native__('test-key', 'response', JSON.stringify({
+      requestKey: req.requestKey,
+      error: null,
+      response: {
+        statusCode: 200,
+        statusMessage: 'OK',
+        headers: {},
+        body: compressedBuf,
+      },
+    }))
+  })
+  assert.ok(ArrayBuffer.isView(legacyResult.body))
+  assert.equal(legacyResult.resp.bytes, compressedBuf.length)
+  const inflatedLegacy = await sandbox.lx.utils.zlib.inflate(legacyResult.body)
+  assert.equal(sandbox.lx.utils.buffer.bufToString(inflatedLegacy, 'utf8'), 'binary-response-ok')
 })
 
 test('sourceRotation: rotates ready backups in user order, excludes primary and unready scripts', () => {
@@ -527,11 +622,56 @@ test('catalog adapter & domestic SDKs: resolves artist/album targets, paginates,
   assert.equal(albumPage.list[0].id, 'wy_alb_1')
   assert.equal(albumPage.hasMore, false)
 
-  // Verify upstream ee705e8 fix is preserved in wy/musicSearch.js alongside desktop artists field
+  // Verify upstream wy search fix is preserved in wy/musicSearch.js alongside desktop artists field
   const wySearchSrc = fs.readFileSync(path.join(rootDir, 'src/utils/musicSdk/wy/musicSearch.js'), 'utf8')
-  assert.ok(wySearchSrc.includes("'/api/search/song/page'"), 'wy/musicSearch.js must preserve ee705e8 endpoint')
-  assert.ok(wySearchSrc.includes('item = item.baseInfo'), 'wy/musicSearch.js must preserve ee705e8 item mapping')
+  assert.ok(wySearchSrc.includes("'/api/search/song/list/page'"), 'wy/musicSearch.js must preserve /api/search/song/list/page endpoint')
+  assert.ok(wySearchSrc.includes('item = item.baseInfo.simpleSongData'), 'wy/musicSearch.js must preserve item.baseInfo.simpleSongData mapping')
   assert.ok(wySearchSrc.includes('artists:'), 'wy/musicSearch.js must include catalog artists field')
+})
+
+test('songList sortList & RN redirects: all 6 sources define string IDs, localized tids, and RN URL redirect detection', () => {
+  const locales = ['zh-cn.json', 'zh-tw.json', 'en-us.json'].map(name => ({
+    name,
+    data: JSON.parse(fs.readFileSync(path.join(rootDir, 'src/lang', name), 'utf8')),
+  }))
+  const sources = [
+    { id: 'kg', file: 'src/utils/musicSdk/kg/songList.js' },
+    { id: 'kw', file: 'src/utils/musicSdk/kw/songList.js' },
+    { id: 'mg', file: 'src/utils/musicSdk/mg/songList.js' },
+    { id: 'tx', file: 'src/utils/musicSdk/tx/songList.js' },
+    { id: 'wy', file: 'src/utils/musicSdk/wy/songList.js' },
+    { id: 'ytm', file: 'src/utils/musicSdk/ytm/index.ts' },
+  ]
+  for (const { id, file } of sources) {
+    const src = fs.readFileSync(path.join(rootDir, file), 'utf8')
+    const blockMatch = src.match(/sortList:\s*\[([\s\S]*?)\],/)
+    assert.ok(blockMatch, `${id} sortList block not found`)
+    // Strip commented-out sort entries before parsing active entries
+    const activeBlock = blockMatch[1].replace(/\/\/[^\n]*/g, '')
+    const entries = [...activeBlock.matchAll(/\{([^{}]+)\}/g)].map(m => m[1])
+    assert.ok(entries.length > 0, `${id} sortList must have at least one active entry`)
+    for (const entry of entries) {
+      const idMatch = entry.match(/\bid:\s*'([^']+)'/)
+      assert.ok(idMatch, `${id} sortList entry must use string id: ${entry.trim()}`)
+      const tidMatch = entry.match(/\btid:\s*'([^']+)'/)
+      assert.ok(tidMatch, `${id} sortList entry must define tid: ${entry.trim()}`)
+      const i18nKey = `songlist_${tidMatch[1]}`
+      for (const locale of locales) {
+        assert.ok(i18nKey in locale.data, `${locale.name} missing ${i18nKey} for ${id}`)
+      }
+    }
+  }
+
+  // Verify RN auto-followed resp.url redirect fallback is present in domestic short-URL resolvers
+  for (const file of [
+    'src/utils/musicSdk/kg/songList.js',
+    'src/utils/musicSdk/mg/songList.js',
+    'src/utils/musicSdk/tx/songList.js',
+    'src/utils/musicSdk/wy/songList.js',
+  ]) {
+    const src = fs.readFileSync(path.join(rootDir, file), 'utf8')
+    assert.ok(src.includes('headers?.location'), `${file} must handle headers?.location with RN url fallback`)
+  }
 })
 
 test('recommend profile-core & session-core: tracks signals, clamps localBonus, and tracks refill/playtime', () => {

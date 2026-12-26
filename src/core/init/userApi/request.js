@@ -63,13 +63,13 @@ const handleRequestData = async({
 }
 
 // https://stackoverflow.com/a/64945178
-const blobToBuffer = (blob) => {
+const blobToBase64 = (blob) => {
   return new Promise((resolve, reject) => {
     const reader = new global.FileReader()
     reader.onerror = reject
     reader.onload = () => {
       const data = reader.result.slice(reader.result.indexOf('base64,') + 7)
-      resolve(Buffer.from(data, 'base64'))
+      resolve(data)
     }
     reader.readAsDataURL(blob)
   })
@@ -101,13 +101,20 @@ export const fetchData = (url, { timeout = 13_000, ...options }) => {
         }
       })).then(resp => {
         if (options.binary) {
-          return blobToBuffer(resp.body).then(buffer => {
-            resp.body = buffer
+          return blobToBase64(resp.body).then(b64 => {
+            const buffer = Buffer.from(b64, 'base64')
+            resp.body = b64
+            resp.raw = b64
+            resp.bytes = buffer.length
+            resp.__binaryBase64 = true
             return resp
           })
         } else {
+          const rawText = typeof resp.body === 'string' ? resp.body : ''
+          resp.raw = rawText
+          resp.bytes = Buffer.byteLength(rawText, 'utf8')
           try {
-            resp.body = JSON.parse(resp.body)
+            resp.body = JSON.parse(rawText)
           } catch {}
           return resp
         }

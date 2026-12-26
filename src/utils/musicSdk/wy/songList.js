@@ -21,10 +21,12 @@ export default {
   sortList: [
     {
       name: '最热',
+      tid: 'hot',
       id: 'hot',
     },
     // {
     //   name: '最新',
+    //   tid: 'new',
     //   id: 'new',
     // },
   ],
@@ -37,10 +39,10 @@ export default {
     if (retryNum > 2) throw new Error('link try max num')
 
     const requestObj_listDetailLink = httpFetch(link)
-    const { headers: { location }, statusCode } = await requestObj_listDetailLink.promise
+    const { headers, url: finalUrl, statusCode } = await requestObj_listDetailLink.promise
     // console.log(headers)
     if (statusCode > 400) return this.handleParseId(link, ++retryNum)
-    const url = location == null ? link : location
+    const url = headers?.location || finalUrl || link
     return this.regExps.listDetailLink.test(url)
       ? url.replace(this.regExps.listDetailLink, '$1')
       : url.replace(this.regExps.listDetailLink2, '$1')

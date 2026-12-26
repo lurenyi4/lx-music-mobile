@@ -503,8 +503,8 @@ export const songList = {
   limit_list: 30,
   limit_song: 50,
   sortList: [
-    { name: '推荐', id: 'featured' },
-    { name: '排行榜', id: 'charts' },
+    { name: '推荐', tid: 'recommend', id: 'featured' },
+    { name: '排行榜', tid: 'charts', id: 'charts' },
   ],
 
   getTags(): YtmCancellablePromise<{

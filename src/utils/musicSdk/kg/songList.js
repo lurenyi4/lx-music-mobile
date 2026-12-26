@@ -26,22 +26,27 @@ export default {
   sortList: [
     {
       name: '推荐',
+      tid: 'recommend',
       id: '5',
     },
     {
       name: '最热',
+      tid: 'hot',
       id: '6',
     },
     {
       name: '最新',
+      tid: 'new',
       id: '7',
     },
     {
       name: '热藏',
+      tid: 'hot_collect',
       id: '3',
     },
     {
       name: '飙升',
+      tid: 'rise',
       id: '8',
     },
   ],
@@ -681,9 +686,10 @@ export default {
         Referer: link,
       },
     })
-    const { headers: { location }, statusCode, body } = await requestObj_listDetailLink.promise
-    // console.log(body, location)
+    const { headers, url, statusCode, body } = await requestObj_listDetailLink.promise
+    // console.log(body, url)
     if (statusCode > 400) return this.getUserListDetail(link, page, ++retryNum)
+    const location = headers?.location || (url && url.split('?')[0] != link.split('?')[0] ? url : null)
     if (location) {
       if (location.includes('global_collection_id') && location.includes('chain')) {
         return this.getListDetailByGcidChain(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'), location.replace(/^.*?chain=(\w+)(?:&.*$|#.*$|$)/, '$1'))
@@ -710,7 +716,7 @@ export default {
       }
       if (location.includes('global_collection_id')) return this.getUserListDetail2(location.replace(/^.*?global_collection_id=(\w+)(?:&.*$|#.*$|$)/, '$1'))
       // console.log('location', location)
-      return this.getUserListDetail(location, page, ++retryNum)
+      if (headers?.location) return this.getUserListDetail(location, page, ++retryNum)
     }
     if (typeof body == 'string') {
       let global_collection_id = body.match(/"global_collection_id":"(\w+)"/)?.[1]

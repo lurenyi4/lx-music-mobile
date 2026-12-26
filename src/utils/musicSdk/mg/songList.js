@@ -17,11 +17,13 @@ export default {
   sortList: [
     {
       name: '推荐',
+      tid: 'recommend',
       id: '15127315',
       // id: '1',
     },
     // {
     //   name: '最新',
+    //   tid: 'new',
     //   id: '15127272',
     //   // id: '2',
     // },
@@ -120,9 +122,10 @@ export default {
         Referer: link,
       },
     })
-    const { headers: { location }, statusCode } = await requestObj_listDetailLink.promise
-    // console.log(body, location)
+    const { headers, url, statusCode } = await requestObj_listDetailLink.promise
+    // console.log(body, url)
     if (statusCode > 400) return this.getDetailUrl(link, page, ++retryNum)
+    const location = headers?.location || (url && url.split('?')[0] != link.split('?')[0] ? url : null)
     if (location) {
       this.cachedUrl[link] = location
       return this.getListDetail(location, page)

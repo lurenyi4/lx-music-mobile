@@ -139,7 +139,8 @@ export const resolveRemoteVersionUpdate = <T extends LX.Music.MusicInfo>(incomin
   if (
     existing &&
     incoming.meta?.manualVersionPinned === true &&
-    existing.meta?.manualVersionPinned === true
+    existing.meta?.manualVersionPinned === true &&
+    hasExplicitVersionPreference(incoming)
   ) {
     const incomingTs = getVersionUpdatedAt(incoming)
     const existingTs = getVersionUpdatedAt(existing)
@@ -185,8 +186,12 @@ export const mergeManualVersionPrefsPayload = (
       changed = true
     }
   }
+  const sortedRecords: Record<string, ManualVersionRecord> = {}
+  for (const id of Object.keys(records).sort()) {
+    sortedRecords[id] = records[id]
+  }
   return {
-    payload: { version: 1, records },
+    payload: { version: 1, records: sortedRecords },
     changed,
   }
 }

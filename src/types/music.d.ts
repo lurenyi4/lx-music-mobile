@@ -23,9 +23,22 @@ declare namespace LX {
       albumName: string // 歌曲专辑名称
       picUrl?: string | null // 歌曲图片链接
       toggleMusicInfo?: MusicInfoOnline | null
+      /** Explicit user choice; automatic fallback must never modify it. */
+      manualVersionPinned?: boolean
+      /** Monotonic safe-integer ms timestamp of explicit manual version confirmation. */
+      manualVersionUpdatedAt?: number
+      /** Download-task-only bound recording (never treated as manual version preference). */
+      downloadBoundMusicInfo?: MusicInfoOnline | null
+    }
+
+    /** Provider-scoped artist identity. For tx, id is singer mid, not numeric singer id. */
+    interface CatalogArtist {
+      id: string | number
+      name: string
     }
 
     interface MusicInfoMeta_online extends MusicInfoMetaBase {
+      artists?: CatalogArtist[]
       qualitys: MusicQualityType[]
       _qualitys: _MusicQualityType
       albumId?: string | number // 歌曲专辑ID
@@ -50,7 +63,7 @@ declare namespace LX {
       meta: MusicInfoMeta_local
     }
 
-    interface MusicInfo_online_common extends MusicInfoBase<'kw' | 'wy'> {
+    interface MusicInfo_online_common extends MusicInfoBase<'kw' | 'wy' | 'ytm'> {
       meta: MusicInfoMeta_online
     }
 
@@ -58,6 +71,7 @@ declare namespace LX {
       qualitys: MusicQualityTypeKg[]
       _qualitys: _MusicQualityTypeKg
       hash: string // 歌曲hash
+      albumAudioId?: string // 专辑内歌曲ID(MixSongID)，用于歌词精确搜索
     }
     interface MusicInfo_kg extends MusicInfoBase<'kg'> {
       meta: MusicInfoMeta_kg

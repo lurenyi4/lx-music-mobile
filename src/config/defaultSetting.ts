@@ -3,6 +3,7 @@ const defaultSetting: LX.AppSetting = {
   'common.isAutoTheme': false,
   'common.langId': null,
   'common.apiSource': '',
+  'common.apiSourceBackups': [],
   'common.sourceNameType': 'alias',
   'common.shareType': 'system',
   'common.isAgreePact': false,
@@ -79,6 +80,20 @@ const defaultSetting: LX.AppSetting = {
   'theme.hideBgDark': false,
   'theme.dynamicBg': false,
   'theme.fontShadow': false,
+
+  'recommend.ytm.enable': true,
+  'recommend.engine': 'platform',
+  'recommend.providers.wy': true,
+  'recommend.providers.tx': true,
+  'recommend.autoRefill': true,
+  'recommend.radio': false,
+
+  'ai.enable': false,
+  'ai.provider': 'openai-compatible',
+  'ai.baseUrl': '',
+  'ai.apiKey': '',
+  'ai.model': '',
+  'ai.maxConcurrentRequests': 3,
 }
 
 

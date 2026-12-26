@@ -19,7 +19,7 @@ import { addHistoryWord } from '@/core/search/search'
 interface SearchInfo {
   temp_source: LX.OnlineSource
   source: LX.OnlineSource | 'all'
-  searchType: 'music' | 'songlist'
+  searchType: SearchType
 }
 
 export default () => {
@@ -37,11 +37,14 @@ export default () => {
       searchInfo.current.source = info.source
       searchInfo.current.searchType = info.type
       switch (info.type) {
-        case 'music':
-          headerBarRef.current?.setSourceList(searchMusicState.sources, info.source)
-          break
         case 'songlist':
           headerBarRef.current?.setSourceList(searchSonglistState.sources, info.source)
+          break
+        case 'music':
+        case 'artist':
+        case 'album':
+        default:
+          headerBarRef.current?.setSourceList(searchMusicState.sources, info.source)
           break
       }
       headerBarRef.current?.setText(searchState.searchText)

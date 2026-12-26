@@ -15,6 +15,8 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     '__lx_native_call__utils_str2md5',
     '__lx_native_call__utils_aes_encrypt',
     '__lx_native_call__utils_rsa_encrypt',
+    '__lx_native_call__utils_zlib_inflate',
+    '__lx_native_call__utils_zlib_deflate',
   ]
   const nativeFuncs = {}
   for (const name of nativeFuncNames) {
@@ -149,13 +151,14 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
   const events = {
     request: null,
   }
-  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'local']
+  const allSources = ['kw', 'kg', 'tx', 'wy', 'mg', 'ytm', 'local']
   const supportQualitys = {
     kw: ['128k', '320k', 'flac', 'flac24bit'],
     kg: ['128k', '320k', 'flac', 'flac24bit'],
     tx: ['128k', '320k', 'flac', 'flac24bit'],
     wy: ['128k', '320k', 'flac', 'flac24bit'],
     mg: ['128k', '320k', 'flac', 'flac24bit'],
+    ytm: ['128k', '320k', 'flac', 'flac24bit'],
     local: [],
   }
   const supportActions = {
@@ -164,6 +167,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     tx: ['musicUrl'],
     wy: ['musicUrl'],
     mg: ['musicUrl'],
+    ytm: ['musicUrl'],
     xm: ['musicUrl'],
     local: ['musicUrl', 'lyric', 'pic'],
   }
@@ -343,9 +347,28 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
     resolve()
   }
 
+  const BASE64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+  const bytesToBase64 = (input) => {
+    const bytes = input instanceof Uint8Array ? input : new Uint8Array(input)
+    let result = ''
+    for (let i = 0; i < bytes.length; i += 3) {
+      const b0 = bytes[i]
+      const hasB1 = i + 1 < bytes.length
+      const hasB2 = i + 2 < bytes.length
+      const b1 = hasB1 ? bytes[i + 1] : 0
+      const b2 = hasB2 ? bytes[i + 2] : 0
+      const triple = (b0 << 16) | (b1 << 8) | b2
+      result += BASE64_CHARS[(triple >> 18) & 0x3f]
+      result += BASE64_CHARS[(triple >> 12) & 0x3f]
+      result += hasB1 ? BASE64_CHARS[(triple >> 6) & 0x3f] : '='
+      result += hasB2 ? BASE64_CHARS[triple & 0x3f] : '='
+    }
+    return result
+  }
+
   const dataToB64 = (data) => {
     if (typeof data === 'string') return nativeFuncs.utils_str2b64(data)
-    else if (Array.isArray(data) || ArrayBuffer.isView(data)) return utils.buffer.bufToString(data, 'base64')
+    else if (Array.isArray(data) || ArrayBuffer.isView(data)) return bytesToBase64(data)
     throw new Error('data type error: ' + typeof data + ' raw data: ' + data)
   }
   const utils = {
@@ -358,7 +381,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
           case 'aes-128-ecb':
             return utils.buffer.from(nativeFuncs.utils_aes_encrypt(dataToB64(buffer), dataToB64(key), '', AES_MODE.ECB_128_NoPadding), 'base64')
           default:
-            throw new Error('Binary encoding is not supported for input strings')
+            throw new Error('Unsupported AES mode: ' + mode)
         }
       },
       rsaEncrypt(buffer, key) {
@@ -387,16 +410,21 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         // console.log('buffer.from', input, encoding)
         if (typeof input === 'string') {
           switch (encoding) {
-            case 'binary':
-              throw new Error('Binary encoding is not supported for input strings')
+            case 'binary': {
+              const arr = new Uint8Array(input.length)
+              for (let i = 0; i < input.length; i++) arr[i] = input.charCodeAt(i) & 0xff
+              return arr
+            }
             case 'base64':
               return new Uint8Array(JSON.parse(nativeFuncs.utils_b642buf(input)))
-            case 'hex':
-              return new Uint8Array(input.match(/.{1,2}/g).map(byte => parseInt(byte, 16)))
+            case 'hex': {
+              const matched = input.match(/.{1,2}/g)
+              return new Uint8Array(matched ? matched.map(byte => parseInt(byte, 16)) : [])
+            }
             default:
               return new Uint8Array(stringToBytes(input))
           }
-        } else if (Array.isArray(input)) {
+        } else if (Array.isArray(input) || ArrayBuffer.isView(input)) {
           return new Uint8Array(input)
         } else {
           throw new Error('Unsupported input type: ' + input + ' encoding: ' + encoding)
@@ -412,7 +440,7 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
             case 'hex':
               return new Uint8Array(buf).reduce((str, byte) => str + byte.toString(16).padStart(2, '0'), '')
             case 'base64':
-              return nativeFuncs.utils_str2b64(bytesToString(Array.from(buf)))
+              return bytesToBase64(buf)
             case 'utf8':
             case 'utf-8':
             default:
@@ -423,56 +451,72 @@ globalThis.lx_setup = (key, id, name, description, version, author, homepage, ra
         }
       },
     },
-    // zlib: {
-    //   inflate(buf) {
-    //     return new Promise((resolve, reject) => {
-    //       zlib.inflate(buf, (err, data) => {
-    //         if (err) reject(new Error(err.message))
-    //         else resolve(data)
-    //       })
-    //     })
-    //   },
-    //   deflate(data) {
-    //     return new Promise((resolve, reject) => {
-    //       zlib.deflate(data, (err, buf) => {
-    //         if (err) reject(new Error(err.message))
-    //         else resolve(buf)
-    //       })
-    //     })
-    //   },
-    // }),
+    zlib: {
+      inflate(buf) {
+        return new Promise((resolve, reject) => {
+          try {
+            const res = nativeFuncs.utils_zlib_inflate(dataToB64(buf))
+            if (typeof res === 'string' && res.startsWith('OK:')) {
+              resolve(utils.buffer.from(res.substring(3), 'base64'))
+            } else {
+              reject(new Error(typeof res === 'string' && res.startsWith('ERR:') ? res.substring(4) : 'inflate failed'))
+            }
+          } catch (err) {
+            reject(err instanceof Error ? err : new Error(String(err)))
+          }
+        })
+      },
+      deflate(data) {
+        return new Promise((resolve, reject) => {
+          try {
+            const res = nativeFuncs.utils_zlib_deflate(dataToB64(data))
+            if (typeof res === 'string' && res.startsWith('OK:')) {
+              resolve(utils.buffer.from(res.substring(3), 'base64'))
+            } else {
+              reject(new Error(typeof res === 'string' && res.startsWith('ERR:') ? res.substring(4) : 'deflate failed'))
+            }
+          } catch (err) {
+            reject(err instanceof Error ? err : new Error(String(err)))
+          }
+        })
+      },
+    },
   }
 
   globalThis.lx = {
     EVENT_NAMES,
     request(url, { method = 'get', timeout, headers, body, form, formData, binary }, callback) {
       let options = { headers, binary: binary === true }
-      // let data
-      // if (body) {
-      //   data = body
-      // } else if (form) {
-      //   data = form
-      //   // data.content_type = 'application/x-www-form-urlencoded'
-      //   options.json = false
-      // } else if (formData) {
-      //   data = formData
-      //   // data.content_type = 'multipart/form-data'
-      //   options.json = false
-      // }
       if (timeout && typeof timeout == 'number' && timeout > 0) options.timeout = Math.min(timeout, 60_000)
 
       let request = sendNativeRequest(url, { method, body, form, formData, ...options }, (err, resp) => {
         if (err) {
           callback(err, null, null)
         } else {
+          let respBody = resp.body
+          let respRaw = resp.raw
+          let respBytes = resp.bytes
+          if (binary === true || resp.__binaryBase64 === true) {
+            if (typeof respBody === 'string') {
+              respBody = respBody ? utils.buffer.from(respBody, 'base64') : new Uint8Array(0)
+            } else if (respBody && typeof respBody === 'object' && respBody.type === 'Buffer' && Array.isArray(respBody.data)) {
+              respBody = new Uint8Array(respBody.data)
+            } else if (Array.isArray(respBody)) {
+              respBody = new Uint8Array(respBody)
+            }
+            if (respBody instanceof Uint8Array) {
+              respRaw = respBody
+              if (typeof respBytes !== 'number') respBytes = respBody.length
+            }
+          }
           callback(err, {
             statusCode: resp.statusCode,
             statusMessage: resp.statusMessage,
             headers: resp.headers,
-            // bytes: resp.bytes,
-            // raw: resp.raw,
-            body: resp.body,
-          }, resp.body)
+            bytes: respBytes,
+            raw: respRaw,
+            body: respBody,
+          }, respBody)
         }
       })
 

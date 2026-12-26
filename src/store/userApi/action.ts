@@ -1,4 +1,4 @@
-import { state } from './state'
+import { state, type UserApiRuntimeHandler } from './state'
 import { event } from './event'
 
 export const setStatus = (status: LX.UserApi.UserApiStatus['status'], message: LX.UserApi.UserApiStatus['message']) => {
@@ -8,6 +8,29 @@ export const setStatus = (status: LX.UserApi.UserApiStatus['status'], message: L
   event.status_changed({ status, message })
 }
 
+export const setApiRuntimeStatus = (apiId: string, status: boolean, message?: string) => {
+  state.statusMap[apiId] = { status, message }
+  event.status_map_changed({ ...state.statusMap })
+}
+
+export const setApiRuntimeSources = (apiId: string, qualityList: LX.QualityList, apis: UserApiRuntimeHandler) => {
+  state.qualityLists[apiId] = qualityList
+  state.apisById[apiId] = apis
+}
+
+export const clearApiRuntime = (apiId: string) => {
+  delete state.statusMap[apiId]
+  delete state.qualityLists[apiId]
+  delete state.apisById[apiId]
+  event.status_map_changed({ ...state.statusMap })
+}
+
+export const clearAllApiRuntimes = () => {
+  state.statusMap = {}
+  state.qualityLists = {}
+  state.apisById = {}
+  event.status_map_changed({})
+}
 
 export const setUserApiList = (list: LX.UserApi.UserApiInfo[]) => {
   state.list = list

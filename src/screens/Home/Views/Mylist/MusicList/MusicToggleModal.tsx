@@ -18,6 +18,7 @@ import playerState from '@/store/player/state'
 import { LIST_IDS } from '@/config/constant'
 import { addTempPlayList } from '@/core/player/tempPlayList'
 import { playNext } from '@/core/player/player'
+import { getPreferredMusicInfo } from '@/core/music/version'
 
 type FlatListProps = _FlatListProps<LX.Music.MusicInfoOnline>
 const ITEM_HEIGHT = scaleSizeH(56)
@@ -160,66 +161,74 @@ const List = ({ source, lists, onPlay }: {
   )
 }
 
-const SourceDetail = ({ info, onConfirm, toggleSource }: { info: LX.Music.MusicInfo, onConfirm: (info: LX.Music.MusicInfoOnline) => void, toggleSource: LX.Music.MusicInfoOnline | null }) => {
+const SourceDetail = ({
+  info,
+  onConfirm,
+  onRestoreOriginal,
+  toggleSource,
+}: {
+  info: LX.Music.MusicInfo
+  onConfirm: (info: LX.Music.MusicInfo) => void
+  onRestoreOriginal: () => void
+  toggleSource: LX.Music.MusicInfoOnline | null
+}) => {
   const theme = useTheme()
   const isHorizontalMode = useHorizontalMode()
   const t = useI18n()
+  const currentPreferred = info?.id ? getPreferredMusicInfo(info) : info
+  const isSwitched = Boolean(info?.id && currentPreferred && currentPreferred.id !== info.id)
+
+  const renderInfoBlock = (target: LX.Music.MusicInfo, size: number) => (
+    <View style={styles.detailInfo}>
+      <View style={styles.detailInfoName}>
+        <Text style={styles.detailInfoNameText} color={theme['c-font']} size={size} numberOfLines={2}>
+          {target.name}
+        </Text>
+        <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{target.source}</Text>
+        <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{target.interval}</Text>
+      </View>
+      <View style={styles.listItemAlbum}>
+        <Text color={theme['c-font']} size={12} numberOfLines={1}>
+          {target.singer}
+          {
+            target.meta.albumName ? (
+              <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({target.meta.albumName})</Text>
+            ) : null
+          }
+        </Text>
+      </View>
+    </View>
+  )
 
   return isHorizontalMode ? (
     <View style={styles.detailContainer}>
       <View style={styles.detailContainerX}>
-      <View style={styles.detailInfo}>
-        <View style={styles.detailInfoName}>
-          <Text style={styles.detailInfoNameText} color={theme['c-font']} size={13} numberOfLines={2}>
-            {info.name}
-          </Text>
-          <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.source}</Text>
-          <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.interval}</Text>
-        </View>
-        <View style={styles.listItemAlbum}>
-          <Text color={theme['c-font']} size={12} numberOfLines={1}>
-            {info.singer}
-            {
-              info.meta.albumName ? (
-                <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({info.meta.albumName})</Text>
-              ) : null
-            }
-          </Text>
-        </View>
+        {renderInfoBlock(currentPreferred, 13)}
+        {
+          toggleSource ? (
+            <>
+              <Text>→</Text>
+              {renderInfoBlock(toggleSource, 13)}
+            </>
+          ) : null
+        }
       </View>
       {
-        toggleSource ? (
-          <>
-            <Text>→</Text>
-            <View style={styles.detailInfo}>
-              <View style={styles.detailInfoName}>
-                <Text style={styles.detailInfoNameText} color={theme['c-font']} size={13} numberOfLines={2}>
-                  {toggleSource.name}
-                </Text>
-                <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.source}</Text>
-                <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.interval}</Text>
-              </View>
-              <View style={styles.listItemAlbum}>
-                <Text color={theme['c-font']} size={12} numberOfLines={1}>
-                  {toggleSource.singer}
-                  {
-                    toggleSource.meta.albumName ? (
-                      <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({toggleSource.meta.albumName})</Text>
-                    ) : null
-                  }
-                </Text>
-              </View>
-            </View>
-          </>
+        isSwitched ? (
+          <Button
+            onPress={onRestoreOriginal}
+            style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+          >
+            <Text color={theme['c-button-font']}>{t('music_toggle__restore_original')}</Text>
+          </Button>
         ) : null
       }
-      </View>
       <Button
         onPress={() => {
           onConfirm(toggleSource!)
         }}
         style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-        disabled={!toggleSource}
+        disabled={!toggleSource || toggleSource.id == currentPreferred.id}
       >
         <Text color={theme['c-button-font']}>{t('music_toggle__confirm')}</Text>
       </Button>
@@ -227,61 +236,37 @@ const SourceDetail = ({ info, onConfirm, toggleSource }: { info: LX.Music.MusicI
   ) : (
     <View style={styles.detailContainer}>
       <View style={styles.detailContainerY}>
-        <View style={styles.detailInfo}>
-          <View style={styles.detailInfoName}>
-            <Text style={styles.detailInfoNameText} color={theme['c-font']} size={14} numberOfLines={2}>
-              {info.name}
-            </Text>
-            <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.source}</Text>
-            <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{info.interval}</Text>
-          </View>
-          <View style={styles.listItemAlbum}>
-            <Text color={theme['c-font']} size={12} numberOfLines={1}>
-              {info.singer}
-              {
-                info.meta.albumName ? (
-                  <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({info.meta.albumName})</Text>
-                ) : null
-              }
-            </Text>
-          </View>
-        </View>
+        {renderInfoBlock(currentPreferred, 14)}
         {
           toggleSource ? (
             <>
               <Text>↓</Text>
-              <View style={styles.detailInfo}>
-                <View style={styles.detailInfoName}>
-                  <Text style={styles.detailInfoNameText} color={theme['c-font']} size={14} numberOfLines={2}>
-                    {toggleSource.name}
-                  </Text>
-                  <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.source}</Text>
-                  <Text style={styles.detailInfoLabelText} size={12} color={theme['c-primary']}>{toggleSource.interval}</Text>
-                </View>
-                <View style={styles.listItemAlbum}>
-                  <Text color={theme['c-font']} size={12} numberOfLines={1}>
-                    {toggleSource.singer}
-                    {
-                      toggleSource.meta.albumName ? (
-                        <Text color={theme['c-font-label']} size={12} numberOfLines={1}> ({toggleSource.meta.albumName})</Text>
-                      ) : null
-                    }
-                  </Text>
-                </View>
-              </View>
+              {renderInfoBlock(toggleSource, 14)}
             </>
           ) : null
         }
       </View>
-      <Button
-        onPress={() => {
-          onConfirm(toggleSource!)
-        }}
-        style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
-        disabled={!toggleSource || toggleSource.id == info.id}
-      >
-        <Text color={theme['c-button-font']}>{t('music_toggle__confirm')}</Text>
-      </Button>
+      <View style={styles.detailBtns}>
+        {
+          isSwitched ? (
+            <Button
+              onPress={onRestoreOriginal}
+              style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+            >
+              <Text color={theme['c-button-font']}>{t('music_toggle__restore_original')}</Text>
+            </Button>
+          ) : null
+        }
+        <Button
+          onPress={() => {
+            onConfirm(toggleSource!)
+          }}
+          style={{ ...styles.button, backgroundColor: theme['c-button-background'] }}
+          disabled={!toggleSource || toggleSource.id == currentPreferred.id}
+        >
+          <Text color={theme['c-button-font']}>{t('music_toggle__confirm')}</Text>
+        </Button>
+      </View>
     </View>
   )
 }
@@ -336,6 +321,7 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
   useImperativeHandle(ref, () => ({
     show(info) {
       infoRef.current = info
+      setToggleSource(null)
       setSource('')
       loadData(info)
       requestAnimationFrame(() => {
@@ -344,10 +330,14 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
     },
   }))
 
-  const confirmToggleSource = useCallback(async(musicInfo: LX.Music.MusicInfoOnline) => {
+  const confirmToggleSource = useCallback(async(musicInfo: LX.Music.MusicInfo) => {
     const isClose = await handleToggleSource(infoRef.current.listId, infoRef.current.musicInfo, musicInfo)
     if (isClose) dialogRef.current?.setVisible(false)
   }, [])
+
+  const handleRestoreOriginal = useCallback(() => {
+    void confirmToggleSource(infoRef.current.musicInfo)
+  }, [confirmToggleSource])
 
   return (
     <Dialog ref={dialogRef}>
@@ -368,7 +358,12 @@ const Modal = forwardRef<ModalType, {}>((props, ref) => {
               </>)
             : <Empty loading={sourceInfo.loading} error={sourceInfo.error} onReload={loadData} />
         }
-        <SourceDetail info={infoRef.current.musicInfo} onConfirm={confirmToggleSource} toggleSource={toggleSource} />
+        <SourceDetail
+          info={infoRef.current.musicInfo}
+          onConfirm={confirmToggleSource}
+          onRestoreOriginal={handleRestoreOriginal}
+          toggleSource={toggleSource}
+        />
       </View>
     </Dialog>
   )
@@ -527,6 +522,10 @@ const styles = createStyle({
     flexShrink: 1,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  detailBtns: {
+    flexDirection: 'column',
+    gap: 6,
   },
   button: {
     borderRadius: BorderRadius.normal,

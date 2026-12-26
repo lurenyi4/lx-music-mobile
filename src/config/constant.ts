@@ -78,6 +78,8 @@ export const storageDataPrefix = {
   dislikeList: '@dislike_list',
 
   userApi: '@user_api__',
+  manualVersionPrefs: '@manual_version_prefs',
+  recommendProfile: '@recommend_profile',
 } as const
 
 // v0.x.x 版本的 data keys
@@ -103,6 +105,7 @@ export const NAV_MENUS = [
   { id: 'nav_songlist', icon: 'album' },
   { id: 'nav_top', icon: 'leaderboard' },
   { id: 'nav_love', icon: 'love' },
+  { id: 'nav_explore', icon: 'play-outline' },
   // { id: 'download', icon: 'download-2' },
   { id: 'nav_setting', icon: 'setting' },
 ] as const
@@ -144,7 +147,7 @@ export const DEFAULT_SETTING = {
   search: {
     temp_source: 'kw' as LX.OnlineSource,
     source: 'all' as LX.OnlineSource | 'all',
-    type: 'music' as 'music' | 'songlist',
+    type: 'music' as 'music' | 'songlist' | 'artist' | 'album',
   },
 
   viewPrevState: {
@@ -152,3 +155,14 @@ export const DEFAULT_SETTING = {
     // query: {},
   },
 }
+
+export const DOMESTIC_ONLINE_SOURCES = ['kw', 'kg', 'tx', 'wy', 'mg'] as const
+export const isDomesticOnlineSource = (source: unknown): source is (typeof DOMESTIC_ONLINE_SOURCES)[number] => {
+  return typeof source === 'string' && (DOMESTIC_ONLINE_SOURCES as readonly string[]).includes(source)
+}
+
+export const SEED_MATCH_DURATION_TOLERANCE_SEC = 15
+export const YTM_REQUEST_TIMEOUT_MS = 8_000
+export const YTM_AGGREGATE_SEARCH_TIMEOUT_MS = 4_000
+export const YTM_REGION_CACHE_TTL_MS = 10 * 60 * 1000
+

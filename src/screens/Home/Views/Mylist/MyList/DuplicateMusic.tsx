@@ -13,6 +13,7 @@ import { playList } from '@/core/player/player'
 import { useI18n } from '@/lang'
 import { handleRemove } from '../MusicList/listAction'
 import Button from '@/components/common/Button'
+import { getPreferredMusicInfo, useManualVersionRev } from '@/core/music/version'
 
 type FlatListProps = _FlatListProps<DuplicateMusicItem>
 const ITEM_HEIGHT = scaleSizeH(56)
@@ -47,6 +48,8 @@ const ListItem = memo(({ info, index, onRemove, onPlay, selectedList, onPress }:
   onPress: (info: DuplicateMusicItem) => void
 }) => {
   const theme = useTheme()
+  useManualVersionRev()
+  const preferred = getPreferredMusicInfo(info.musicInfo)
   const isSelected = selectedList.includes(info)
 
   return (
@@ -68,7 +71,7 @@ const ListItem = memo(({ info, index, onRemove, onPlay, selectedList, onPress }:
         </View>
       </TouchableOpacity>
       <View style={styles.listItemLabel}>
-        <Text style={styles.listItemLabelText} size={13} color={theme['c-300']}>{ info.musicInfo.source }</Text>
+        <Text style={styles.listItemLabelText} size={13} color={theme['c-300']}>{ preferred.source }</Text>
         <Text style={styles.listItemLabelText} size={13} color={theme['c-300']}>{info.musicInfo.interval}</Text>
       </View>
       <View style={styles.listItemBtns}>

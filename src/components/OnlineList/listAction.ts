@@ -10,6 +10,7 @@ import playerState from '@/store/player/state'
 import musicSdk from '@/utils/musicSdk'
 import { toOldMusicInfo } from '@/utils'
 import { clearMusicUrlByMusic } from '@/utils/data'
+import { getPreferredMusicInfo } from '@/core/music/version'
 
 export const handlePlay = (musicInfo: LX.Music.MusicInfoOnline) => {
   void addListMusics(LIST_IDS.DEFAULT, [musicInfo], settingState.setting['list.addMusicLocationType']).then(() => {
@@ -33,14 +34,18 @@ export const handleShare = (musicInfo: LX.Music.MusicInfoOnline) => {
 }
 
 export const handleShowMusicSourceDetail = async(minfo: LX.Music.MusicInfoOnline) => {
-  const url = musicSdk[minfo.source as LX.OnlineSource]?.getMusicDetailPageUrl(toOldMusicInfo(minfo))
+  const preferred = getPreferredMusicInfo(minfo)
+  if (preferred.source === 'local') return
+  const url = musicSdk[preferred.source]?.getMusicDetailPageUrl(toOldMusicInfo(preferred))
   if (!url) return
   void openUrl(url)
 }
 
 export const clearMusicUrl = async(musicInfo: LX.Music.MusicInfoOnline) => {
   try {
+    const preferred = getPreferredMusicInfo(musicInfo)
     await clearMusicUrlByMusic(musicInfo)
+    if (preferred.id !== musicInfo.id) await clearMusicUrlByMusic(preferred)
   } catch (error) {
     toast(global.i18n.t('list_remove_cache_fail_tip', { msg: (error as Error).message }))
     return

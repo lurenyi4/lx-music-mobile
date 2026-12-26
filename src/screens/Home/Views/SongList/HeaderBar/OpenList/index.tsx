@@ -4,11 +4,12 @@ import Button from '@/components/common/Button'
 // import { navigations } from '@/navigation'
 import Modal, { type ModalType } from './Modal'
 import { type Source } from '@/store/songlist/state'
-import { createStyle } from '@/utils/tools'
+import { createStyle, toast } from '@/utils/tools'
 import Text from '@/components/common/Text'
 import { useI18n } from '@/lang'
 import { navigations } from '@/navigation'
 import commonState from '@/store/common/state'
+import { isUnsupportedYtmPlaylistUrl, parseSongListUrl } from '@/utils/songListUrl'
 
 // export interface OpenListProps {
 //   onTagChange: (name: string, id: string) => void
@@ -29,8 +30,14 @@ export default forwardRef<OpenListType, {}>((props, ref) => {
     },
   }))
 
-  const handleOpenSonglist = (id: string) => {
-    // console.log(id, songlistInfoRef.current.source)
+  const handleOpenSonglist = (rawInput: string) => {
+    const parsed = parseSongListUrl(rawInput)
+    if (!parsed && isUnsupportedYtmPlaylistUrl(rawInput, songlistInfoRef.current.source === 'ytm')) {
+      toast(t('songlist_open_ytm_mix_unsupported'), 'long')
+      return
+    }
+    const source = parsed?.source ?? songlistInfoRef.current.source
+    const id = parsed?.id ?? rawInput
     navigations.pushSonglistDetailScreen(commonState.componentIds.home!, {
       play_count: undefined,
       id,
@@ -38,7 +45,7 @@ export default forwardRef<OpenListType, {}>((props, ref) => {
       name: '',
       img: undefined,
       desc: undefined,
-      source: songlistInfoRef.current.source,
+      source,
     })
   }
 

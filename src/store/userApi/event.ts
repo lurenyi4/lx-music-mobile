@@ -6,6 +6,10 @@ class UserApiEvent extends Event {
     this.emit('status_changed', status)
   }
 
+  status_map_changed(statusMap: Record<string, { status: boolean, message?: string }>) {
+    this.emit('status_map_changed', statusMap)
+  }
+
   list_changed(list: LX.UserApi.UserApiInfo[]) {
     this.emit('list_changed', list)
   }
